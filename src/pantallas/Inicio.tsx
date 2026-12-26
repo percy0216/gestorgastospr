@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, Plus, ScanLine } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Fingerprint, Plus, ScanLine } from 'lucide-react'
 import {
   type Gasto, agruparPorDia, categoriaPorId, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
 } from '../lib/gastos'
@@ -52,9 +52,11 @@ interface Props {
   onFoto: (archivo: File) => void
   correo: string
   onSalir: () => void
+  bloqueo: { disponible: boolean; activo: boolean }
+  onBloqueo: () => void
 }
 
-export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir }: Props) {
+export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, onBloqueo }: Props) {
   const instalar = useInstalar()
   const delMes = gastosDelMes(gastos, mes)
   const resumen = resumenPorCategoria(delMes)
@@ -133,6 +135,23 @@ export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir }: Props) 
           <span>
             <span className="block font-semibold">Instalar en este teléfono</span>
             <span className="block text-sm text-suave">Así aparece al compartir desde Yape.</span>
+          </span>
+        </button>
+      )}
+      {(bloqueo.disponible || bloqueo.activo) && (
+        <button
+          role="switch"
+          aria-checked={bloqueo.activo}
+          onClick={onBloqueo}
+          className={`${instalar ? 'mt-2.5' : 'mt-8'} flex min-h-16 w-full items-center gap-3 rounded-2xl bg-relieve px-4 py-3 text-left`}
+        >
+          <Fingerprint aria-hidden size={22} className="shrink-0 text-enlace" />
+          <span className="flex-1">
+            <span className="block font-semibold">Bloquear con huella</span>
+            <span className="block text-sm text-suave">La pide al abrir la app en este teléfono.</span>
+          </span>
+          <span aria-hidden className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 ${bloqueo.activo ? 'justify-end bg-enlace' : 'bg-suave/50'}`}>
+            <span className="size-5 rounded-full bg-hoja" />
           </span>
         </button>
       )}

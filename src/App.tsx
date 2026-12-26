@@ -1,9 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useAlmacen } from './lib/almacen'
+import { useBloqueo } from './lib/bloqueo'
 import { tomarCompartido } from './lib/compartido'
 import { salir, useSesion } from './lib/firebase'
 import { type Comprobante, type Gasto, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria } from './lib/gastos'
 import { leerComprobante } from './lib/ocr'
+import { Bloqueo } from './pantallas/Bloqueo'
 import { Cargando, Entrada } from './pantallas/Entrada'
 import { Formulario } from './pantallas/Formulario'
 import { Categoria, Inicio } from './pantallas/Inicio'
@@ -27,10 +29,32 @@ export function App() {
   const usuario = useSesion()
   if (usuario === undefined) return <Cargando texto="Abriendo…" />
   if (!usuario) return <Entrada />
-  return <Sesion key={usuario.uid} uid={usuario.uid} correo={usuario.email ?? ''} />
+  return <Protegida key={usuario.uid} uid={usuario.uid} correo={usuario.email ?? ''} />
 }
 
-function Sesion({ uid, correo }: { uid: string; correo: string }) {
+interface Cuenta {
+  uid: string
+  correo: string
+}
+
+/** La sesión sigue montada mientras está bloqueada: no se pierde un gasto a medio escribir. */
+function Protegida({ uid, correo }: Cuenta) {
+  const bloqueo = useBloqueo(uid, correo)
+  const cerrar = () => {
+    // Primero la sesión: si fallara, la app debe seguir bloqueada.
+    void salir().then(bloqueo.quitar)
+  }
+  return (
+    <>
+      {bloqueo.bloqueado && <Bloqueo onAbrir={bloqueo.abrir} onSalir={cerrar} />}
+      <div hidden={bloqueo.bloqueado}>
+        <Sesion uid={uid} correo={correo} bloqueo={bloqueo} onSalir={cerrar} />
+      </div>
+    </>
+  )
+}
+
+function Sesion({ uid, correo, bloqueo, onSalir }: Cuenta & { bloqueo: ReturnType<typeof useBloqueo>; onSalir: () => void }) {
   const almacen = useAlmacen(uid)
   const gastos = almacen.gastos ?? []
   const listo = almacen.gastos !== null
@@ -88,6 +112,17 @@ function Sesion({ uid, correo }: { uid: string; correo: string }) {
       setAviso({ texto: 'No se pudo leer la imagen. Prueba otra vez.' })
     } finally {
       setLeyendo(false)
+    }
+  }
+
+  async function alternarBloqueo() {
+    const activar = !bloqueo.activo
+    try {
+      await bloqueo.alternar()
+      setAviso({ texto: activar ? 'Bloqueo con huella activado' : 'Bloqueo con huella desactivado' })
+    } catch (e) {
+      console.error(e)
+      setAviso({ texto: 'No se pudo comprobar tu huella. No cambié nada.' })
     }
   }
 
@@ -153,7 +188,7 @@ function Sesion({ uid, correo }: { uid: string; correo: string }) {
       )
 
     if (pantalla === 'categoria') return <Categoria gastos={gastos} mes={mes} id={param} />
-    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} correo={correo} onSalir={() => void salir()} />
+    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} correo={correo} onSalir={onSalir} bloqueo={bloqueo} onBloqueo={alternarBloqueo} />
   }
 
   if (almacen.error)
