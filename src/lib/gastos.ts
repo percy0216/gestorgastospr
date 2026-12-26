@@ -1,0 +1,112 @@
+export type Origen = 'Yape' | 'BCP' | 'BBVA' | 'manual'
+
+export interface Gasto {
+  id: string
+  /** Fecha y hora local, "AAAA-MM-DDTHH:mm". */
+  fecha: string
+  /** En céntimos enteros: S/ 12.50 es 1250. */
+  monto: number
+  destinatario: string
+  categoria: string
+  operacion: string
+  origen: Origen
+  /** Instante de registro, en milisegundos. */
+  creado: number
+}
+
+/** Lo que se lee de un comprobante; monto y fecha pueden faltar. */
+export interface Comprobante {
+  monto: number | null
+  fecha: string | null
+  destinatario: string
+  operacion: string
+  origen: Origen
+}
+
+export const CATEGORIAS = [
+  { id: 'comida', nombre: 'Comida', color: '#f0603a' },
+  { id: 'transporte', nombre: 'Transporte', color: '#1f9bd8' },
+  { id: 'casa', nombre: 'Casa', color: '#8a5cf0' },
+  { id: 'servicios', nombre: 'Servicios', color: '#d99a06' },
+  { id: 'salud', nombre: 'Salud', color: '#12a071' },
+  { id: 'otros', nombre: 'Otros', color: '#7b8496' },
+]
+
+export const categoriaPorId = (id: string) =>
+  CATEGORIAS.find((c) => c.id === id) ?? CATEGORIAS[CATEGORIAS.length - 1]!
+
+/** Convierte "12.5" o "12,50" a céntimos. Devuelve null si no es un monto mayor que cero. */
+export function leerMonto(texto: string): number | null {
+  const m = /^(\d{1,7})(?:[.,](\d{0,2}))?$/.exec(texto.trim())
+  if (!m) return null
+  const centimos = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'))
+  return centimos > 0 ? centimos : null
+}
+
+export const montoEditable = (centimos: number) => (centimos / 100).toFixed(2)
+
+const formato = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+export const soles = (centimos: number) => `S/ ${formato.format(centimos / 100)}`
+
+const dos = (n: number) => String(n).padStart(2, '0')
+
+export const fechaLocal = (d = new Date()) =>
+  `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}T${dos(d.getHours())}:${dos(d.getMinutes())}`
+
+export const mesDe = (fecha: string) => fecha.slice(0, 7)
+
+export function moverMes(mes: string, pasos: number) {
+  const [a, m] = mes.split('-').map(Number) as [number, number]
+  return mesDe(fechaLocal(new Date(a, m - 1 + pasos, 1)))
+}
+
+/** El número de operación identifica al gasto, así un comprobante no se registra dos veces. */
+export const idGasto = (origen: Origen, operacion: string) =>
+  operacion
+    ? `${origen.toLowerCase()}_${operacion}`
+    : `manual_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+
+/** Si la captura no muestra la operación, la fecha y el monto leídos hacen de identificador. */
+export const idComprobante = ({ origen, operacion, fecha, monto }: Comprobante) =>
+  !operacion && fecha && monto ? `${origen.toLowerCase()}_${fecha}_${monto}` : idGasto(origen, operacion)
+
+export const gastosDelMes = (gastos: Gasto[], mes: string) =>
+  gastos
+    .filter((g) => mesDe(g.fecha) === mes)
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado - a.creado)
+
+export const sumar = (gastos: Gasto[]) => gastos.reduce((t, g) => t + g.monto, 0)
+
+export function resumenPorCategoria(gastos: Gasto[]) {
+  const total = sumar(gastos)
+  return CATEGORIAS.map((categoria) => {
+    const suma = sumar(gastos.filter((g) => categoriaPorId(g.categoria).id === categoria.id))
+    return { categoria, total: suma, porcentaje: total ? (suma / total) * 100 : 0 }
+  })
+    .filter((r) => r.total > 0)
+    .sort((a, b) => b.total - a.total)
+}
+
+const normalizar = (s: string) =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase()
+
+/** Categoría usada la última vez con ese destinatario, si la hay. */
+export function sugerirCategoria(gastos: Gasto[], destinatario: string): string | null {
+  const buscado = normalizar(destinatario)
+  if (!buscado) return null
+  const previos = gastos.filter((g) => normalizar(g.destinatario) === buscado)
+  return previos.sort((a, b) => b.creado - a.creado)[0]?.categoria ?? null
+}
+
+/** Agrupa por día gastos ya ordenados por fecha. */
+export function agruparPorDia(gastos: Gasto[]) {
+  const dias = new Map<string, Gasto[]>()
+  for (const g of gastos) {
+    const dia = g.fecha.slice(0, 10)
+    dias.set(dia, [...(dias.get(dia) ?? []), g])
+  }
+  return [...dias].map(([dia, lista]) => ({ dia, lista }))
+}

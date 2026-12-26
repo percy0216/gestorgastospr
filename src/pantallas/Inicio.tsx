@@ -1,0 +1,187 @@
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, ScanLine } from 'lucide-react'
+import { agregarVarios, quitarDonde } from '../lib/almacen'
+import { esEjemplo, gastosDeEjemplo } from '../lib/ejemplos'
+import {
+  type Gasto, agruparPorDia, categoriaPorId, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
+} from '../lib/gastos'
+import { IconoCategoria, Pantalla, botonRedondo } from './piezas'
+
+const nombreMes = (mes: string) =>
+  new Date(`${mes}-01T00:00`).toLocaleDateString('es-PE', { month: 'long', year: 'numeric' })
+
+function nombreDia(dia: string) {
+  const ayer = new Date()
+  ayer.setDate(ayer.getDate() - 1)
+  if (dia === fechaLocal().slice(0, 10)) return 'Hoy'
+  if (dia === fechaLocal(ayer).slice(0, 10)) return 'Ayer'
+  return new Date(`${dia}T00:00`).toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })
+}
+
+const cuantos = (n: number) => (n === 1 ? '1 gasto' : `${n} gastos`)
+
+function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
+  return agruparPorDia(gastos).map(({ dia, lista }) => (
+    <section key={dia} className="mt-5">
+      <h3 className="flex justify-between text-sm text-suave">
+        <span className="first-letter:uppercase">{nombreDia(dia)}</span>
+        <span>{soles(sumar(lista))}</span>
+      </h3>
+      <ul className="mt-1">
+        {lista.map((g) => (
+          <li key={g.id}>
+            <a href={`#/editar/${g.id}`} className="-mx-3 flex items-center gap-3 rounded-2xl px-3 py-2.5 active:bg-relieve">
+              <IconoCategoria id={g.categoria} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{g.destinatario || categoriaPorId(g.categoria).nombre}</span>
+                <span className="block text-sm text-suave">
+                  {g.fecha.slice(11)}{g.origen !== 'manual' && ` · ${g.origen}`}
+                </span>
+              </span>
+              <span className="font-semibold whitespace-nowrap">{soles(g.monto)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))
+}
+
+interface Props {
+  gastos: Gasto[]
+  mes: string
+  setMes: (mes: string) => void
+  onFoto: (archivo: File) => void
+}
+
+export function Inicio({ gastos, mes, setMes, onFoto }: Props) {
+  const delMes = gastosDelMes(gastos, mes)
+  const resumen = resumenPorCategoria(delMes)
+  const total = soles(sumar(delMes))
+
+  return (
+    <Pantalla
+      cabecera={
+        <>
+          <div className="flex items-center justify-between">
+            <button aria-label="Mes anterior" className={botonRedondo} onClick={() => setMes(moverMes(mes, -1))}><ChevronLeft /></button>
+            <h1 className="font-medium first-letter:uppercase">{nombreMes(mes)}</h1>
+            <button
+              aria-label="Mes siguiente"
+              className={botonRedondo}
+              disabled={mes >= mesDe(fechaLocal())}
+              onClick={() => setMes(moverMes(mes, 1))}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+          <p className="mt-6 text-white/80">Gastaste</p>
+          <p className={`font-semibold tracking-tight ${total.length > 11 ? 'text-5xl' : 'text-6xl'}`}>{total}</p>
+          {resumen.length > 0 && (
+            <>
+              <div aria-hidden className="mt-6 flex h-4 gap-1">
+                {resumen.map(({ categoria: c, porcentaje }) => (
+                  <span key={c.id} className="min-w-1.5 rounded-full ring-1 ring-white/70" style={{ flexGrow: porcentaje, flexBasis: 0, background: c.color }} />
+                ))}
+              </div>
+              <p className="mt-3 text-sm text-white/80">
+                {cuantos(delMes.length)}. Lo que más pesa es {resumen[0]!.categoria.nombre.toLowerCase()}.
+              </p>
+            </>
+          )}
+        </>
+      }
+    >
+      {delMes.length === 0 ? (
+        <div className="py-6">
+          <h2 className="text-2xl font-semibold tracking-tight">Aún no hay gastos este mes</h2>
+          <p className="mt-2 text-suave">Elige la captura de un pago con Yape o BBVA y la app completa el monto, la fecha y el nombre.</p>
+          {gastos.length === 0 && (
+            <button className="mt-4 min-h-12 font-semibold text-enlace" onClick={() => agregarVarios(gastosDeEjemplo())}>
+              Ver la app con ejemplos
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          <h2 className="text-xl font-semibold tracking-tight">En qué se va</h2>
+          <ul className="mt-2">
+            {resumen.map(({ categoria: c, total, porcentaje }) => (
+              <li key={c.id}>
+                <a href={`#/categoria/${c.id}`} className="-mx-3 flex items-center gap-3 rounded-2xl px-3 py-2.5 active:bg-relieve">
+                  <IconoCategoria id={c.id} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex justify-between gap-3">
+                      <span className="font-medium">{c.nombre}</span>
+                      <span className="font-semibold">{soles(total)}</span>
+                    </span>
+                    <span className="mt-1.5 flex items-center gap-3">
+                      <span aria-hidden className="h-1.5 flex-1 rounded-full bg-linea">
+                        <span className="block h-full min-w-1.5 rounded-full" style={{ width: `${porcentaje}%`, background: c.color }} />
+                      </span>
+                      <span className="w-9 text-right text-sm text-suave">{porcentaje < 1 ? '<1' : Math.round(porcentaje)}%</span>
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <h2 className="mt-9 text-xl font-semibold tracking-tight">Gastos</h2>
+          <ListaPorDia gastos={delMes} />
+        </>
+      )}
+
+      {gastos.some(esEjemplo) && (
+        <p className="mt-8 flex items-center justify-between gap-3 rounded-2xl bg-relieve py-1 pr-1 pl-4 text-sm text-suave">
+          Hay gastos de ejemplo en la lista.
+          <button className="min-h-12 px-3 font-semibold text-enlace" onClick={() => quitarDonde(esEjemplo)}>Quitarlos</button>
+        </p>
+      )}
+
+      <div className="fixed inset-x-0 bottom-0 z-10 bg-hoja">
+        <div className="mx-auto flex max-w-md gap-2.5 px-5 pt-3 pb-5">
+          <label className="flex min-h-14 flex-1 items-center justify-center gap-2.5 rounded-2xl bg-lima font-semibold text-noche focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-enlace active:brightness-95">
+            <ScanLine aria-hidden size={22} />
+            Leer comprobante
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(e) => {
+                const archivo = e.target.files?.[0]
+                e.target.value = '' // permite volver a elegir la misma imagen
+                if (archivo) onFoto(archivo)
+              }}
+            />
+          </label>
+          <a href="#/nuevo" className="flex min-h-14 items-center justify-center gap-1.5 rounded-2xl bg-relieve px-5 font-semibold">
+            <Plus aria-hidden size={20} />
+            Gasto
+          </a>
+        </div>
+      </div>
+    </Pantalla>
+  )
+}
+
+export function Categoria({ gastos, mes, id }: { gastos: Gasto[]; mes: string; id: string }) {
+  const c = categoriaPorId(id)
+  const suyos = gastosDelMes(gastos, mes).filter((g) => categoriaPorId(g.categoria).id === c.id)
+  return (
+    <Pantalla
+      cabecera={
+        <>
+          <div className="flex items-center gap-3">
+            <a href="#/" aria-label="Volver" className={botonRedondo}><ArrowLeft size={22} /></a>
+            <h1 className="text-lg font-semibold">{c.nombre}</h1>
+          </div>
+          <p className="mt-6 text-5xl font-semibold tracking-tight">{soles(sumar(suyos))}</p>
+          <p className="mt-2 text-white/80">{cuantos(suyos.length)} en {nombreMes(mes)}</p>
+        </>
+      }
+    >
+      <div className="-mt-5">
+        {suyos.length ? <ListaPorDia gastos={suyos} /> : <p className="mt-5 text-suave">No hay gastos de esta categoría en el mes.</p>}
+      </div>
+    </Pantalla>
+  )
+}

@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+
+/* Los colores cambian solos con el modo oscuro del teléfono. */
+:root {
+  color-scheme: light dark;
+  --hoja: #ffffff;
+  --relieve: #f1f2f8;
+  --tinta: #14162b;
+  --suave: #5c6078;
+  --linea: #e3e5ef;
+  --enlace: #2b36d9;
+  --alerta: #c22f2f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hoja: #12131f;
+    --relieve: #1f2132;
+    --tinta: #f1f2fa;
+    --suave: #a3a7bf;
+    --linea: #2c2f45;
+    --enlace: #a5adff;
+    --alerta: #ff8f8a;
+  }
+}
+
+@theme inline {
+  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --color-hoja: var(--hoja);
+  --color-relieve: var(--relieve);
+  --color-tinta: var(--tinta);
+  --color-suave: var(--suave);
+  --color-linea: var(--linea);
+  --color-enlace: var(--enlace);
+  --color-alerta: var(--alerta);
+  --color-marca: #2b36d9;
+  --color-lima: #d3f36b;
+  --color-noche: #14162b;
+}
+
+@layer base {
+  body { @apply bg-hoja font-sans text-tinta antialiased; }
+  button, label { cursor: pointer; }
+  :focus-visible { @apply outline-3 outline-offset-2 outline-enlace; }
+}
