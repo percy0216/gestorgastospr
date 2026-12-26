@@ -20,7 +20,7 @@ service cloud.firestore {
         && g.destinatario is string && g.destinatario.size() <= 200
         && g.categoria is string && g.categoria.size() <= 40
         && g.operacion is string && g.operacion.size() <= 40
-        && g.origen in ['Yape', 'BCP', 'BBVA', 'manual']
+        && g.origen in ['Yape', 'BCP', 'BBVA', 'Interbank', 'Otro', 'manual']
         && g.creado is int;
     }
   }

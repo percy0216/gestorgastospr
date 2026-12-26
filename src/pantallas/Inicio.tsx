@@ -33,7 +33,7 @@ function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{g.destinatario || categoriaPorId(g.categoria).nombre}</span>
                 <span className="block text-sm text-suave">
-                  {g.fecha.slice(11)}{g.origen !== 'manual' && ` · ${g.origen}`}
+                  {g.fecha.slice(11)}{g.origen !== 'manual' && ` · ${g.origen === 'Otro' ? 'Otro banco' : g.origen}`}
                 </span>
               </span>
               <span className="font-semibold whitespace-nowrap">{soles(g.monto)}</span>
@@ -96,7 +96,7 @@ export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir }: Props) 
       {delMes.length === 0 ? (
         <div className="py-6">
           <h2 className="text-2xl font-semibold tracking-tight">Aún no hay gastos este mes</h2>
-          <p className="mt-2 text-suave">Elige la captura de un pago con Yape o BBVA y la app completa el monto, la fecha y el nombre.</p>
+          <p className="mt-2 text-suave">Elige la captura de un pago con Yape, BBVA o Interbank y la app completa el monto, la fecha y el nombre.</p>
         </div>
       ) : (
         <>

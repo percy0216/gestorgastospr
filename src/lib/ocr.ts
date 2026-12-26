@@ -1,7 +1,7 @@
 import nucleo from 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url'
 import obrero from 'tesseract.js/dist/worker.min.js?url'
 import type { Worker } from 'tesseract.js'
-import { type Linea, type Trazo, interpretar, separarMonto, validarMonto } from './comprobante'
+import { type Linea, type Trazo, type Zona, interpretar, separarMonto, validarMonto } from './comprobante'
 import type { Comprobante } from './gastos'
 
 // Todo el OCR se sirve desde la propia app: la imagen nunca sale del teléfono.
@@ -39,16 +39,33 @@ function lienzo(ancho: number, alto: number) {
   return { c, ctx }
 }
 
-/** Columnas seguidas con tinta oscura. El confeti de Yape es claro, así que no cuenta. */
-function buscarTrazos({ data, width, height }: ImageData): Trazo[] {
+/**
+ * Pasa la zona a tinta negra sobre blanco según el contraste con el fondo, así da igual que el texto
+ * sea negro, verde o blanco en modo oscuro. El confeti de Yape contrasta poco y no llega a tinta.
+ */
+function normalizar(imagen: ImageData) {
+  const { data, width, height } = imagen
+  const luz = new Uint8Array(width * height)
+  const veces = new Uint32Array(256)
+  for (let i = 0; i < luz.length; i++) {
+    luz[i] = data[i * 4]! * 0.299 + data[i * 4 + 1]! * 0.587 + data[i * 4 + 2]! * 0.114
+    veces[luz[i]!]!++
+  }
+  const fondo = veces.indexOf(Math.max(...veces))
+  const contraste = luz.map((l) => Math.abs(l - fondo))
+  for (let i = 0; i < luz.length; i++) data.fill(255 - Math.min(255, contraste[i]! * 1.9), i * 4, i * 4 + 3)
+  return contraste
+}
+
+/** Columnas seguidas con tinta. */
+function buscarTrazos(contraste: Uint8Array, width: number, height: number): Trazo[] {
   const trazos: Trazo[] = []
   let actual: Trazo | null = null
   for (let x = 0; x < width; x++) {
     let y0 = -1
     let y1 = -1
     for (let y = 0; y < height; y++) {
-      const i = (y * width + x) * 4
-      if (data[i]! * 0.299 + data[i + 1]! * 0.587 + data[i + 2]! * 0.114 < 128) {
+      if (contraste[y * width + x]! > 118) {
         if (y0 < 0) y0 = y
         y1 = y
       }
@@ -64,25 +81,43 @@ function buscarTrazos({ data, width, height }: ImageData): Trazo[] {
   return trazos.filter((t) => t.y1 - t.y0 > 3 && t.x1 - t.x0 > 1 && t.y1 - t.y0 < height - 1)
 }
 
-async function leerMontoDeZona(foto: ReturnType<typeof lienzo>, zona: { arriba: number; abajo: number }, lector: Worker) {
-  const recorte = foto.ctx.getImageData(0, zona.arriba, foto.c.width, zona.abajo - zona.arriba)
-  const { utiles, digitos, separadores } = separarMonto(buscarTrazos(recorte))
-  if (!digitos) return null
+type Foto = ReturnType<typeof lienzo>
 
-  const x0 = Math.min(...utiles.map((t) => t.x0)) - 1
-  const x1 = Math.max(...utiles.map((t) => t.x1)) + 2
-  const y0 = Math.min(...utiles.map((t) => t.y0)) - 1
-  const y1 = Math.max(...utiles.map((t) => t.y1)) + 2
+function recortar(foto: Foto, zona: Zona) {
+  const imagen = foto.ctx.getImageData(0, zona.arriba, foto.c.width, zona.abajo - zona.arriba)
+  const trazos = buscarTrazos(normalizar(imagen), imagen.width, imagen.height)
+  return { imagen, trazos }
+}
+
+async function leerTrazos(imagen: ImageData, trazos: Trazo[], lector: Worker) {
+  const x0 = Math.min(...trazos.map((t) => t.x0)) - 1
+  const x1 = Math.max(...trazos.map((t) => t.x1)) + 2
+  const y0 = Math.min(...trazos.map((t) => t.y0)) - 1
+  const y1 = Math.max(...trazos.map((t) => t.y1)) + 2
+  const limpia = lienzo(imagen.width, imagen.height)
+  limpia.ctx.putImageData(imagen, 0, 0)
   // Tesseract falla con letras enormes: se lleva a unos 40 px de alto con margen blanco.
   const escala = 40 / (y1 - y0)
   const { c, ctx } = lienzo(Math.ceil((x1 - x0) * escala) + 40, 80)
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(foto.c, x0, zona.arriba + y0, x1 - x0, y1 - y0, 20, 20, (x1 - x0) * escala, 40)
-  const { data } = await lector.recognize(c)
-  return validarMonto(data.text, digitos, separadores)
+  ctx.drawImage(limpia.c, x0, y0, x1 - x0, y1 - y0, 20, 20, (x1 - x0) * escala, 40)
+  return (await lector.recognize(c)).data.text.replace(/\s/g, '')
 }
 
-/** Lee una captura de Yape o BBVA. Devuelve null si no reconoce un comprobante. */
+async function leerMonto(foto: Foto, zona: Zona, lector: Worker) {
+  const { imagen, trazos } = recortar(foto, zona)
+  const { utiles, digitos, separadores } = separarMonto(trazos)
+  return digitos ? validarMonto(await leerTrazos(imagen, utiles, lector), digitos, separadores) : null
+}
+
+async function leerOperacion(foto: Foto, zona: Zona, lector: Worker) {
+  const { imagen, trazos } = recortar(foto, zona)
+  if (trazos.length < 5) return ''
+  const texto = await leerTrazos(imagen, trazos, lector)
+  return /^\d+$/.test(texto) && texto.length === trazos.length ? texto : ''
+}
+
+/** Lee la captura de un pago. Devuelve null si no reconoce un comprobante. */
 export async function leerComprobante(archivo: Blob): Promise<Comprobante | null> {
   const [imagen, lectores] = await Promise.all([createImageBitmap(archivo), prepararLector()])
   const escala = Math.min(1, 1440 / imagen.width)
@@ -98,6 +133,8 @@ export async function leerComprobante(archivo: Blob): Promise<Comprobante | null
   const lectura = interpretar(lineas)
   if (!lectura) return null
 
-  const { zonaMonto, ...datos } = lectura
-  return { ...datos, monto: zonaMonto && (await leerMontoDeZona(foto, zonaMonto, lectores.monto)) }
+  const { zonaMonto, zonaOperacion, ...datos } = lectura
+  if (zonaMonto) datos.monto = await leerMonto(foto, zonaMonto, lectores.monto)
+  if (zonaOperacion) datos.operacion = await leerOperacion(foto, zonaOperacion, lectores.monto)
+  return datos
 }

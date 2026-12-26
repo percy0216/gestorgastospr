@@ -1,4 +1,4 @@
-export type Origen = 'Yape' | 'BCP' | 'BBVA' | 'manual'
+export type Origen = 'Yape' | 'BCP' | 'BBVA' | 'Interbank' | 'Otro' | 'manual'
 
 export interface Gasto {
   id: string
@@ -93,12 +93,27 @@ export function resumenPorCategoria(gastos: Gasto[]) {
 const normalizar = (s: string) =>
   s.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase()
 
+/**
+ * Cada banco escribe distinto a la misma persona: "Rosa Qui" en Yape es "Rosa M Quispe T" en Interbank.
+ * Coinciden si empiezan por el mismo nombre y las palabras del más corto inician alguna del otro.
+ */
+function mismaPersona(a: string, b: string) {
+  const palabras = (s: string) => s.split(/[^\p{L}\d]+/u).filter((p) => p.length > 2)
+  const [corto, largo] = [palabras(a), palabras(b)].sort((x, y) => x.length - y.length) as [string[], string[]]
+  return (
+    corto.length > 1 &&
+    corto[0] === largo[0] &&
+    corto.slice(1).every((p) => largo.slice(1).some((q) => p.startsWith(q) || q.startsWith(p)))
+  )
+}
+
 /** Categoría usada la última vez con ese destinatario, si la hay. */
 export function sugerirCategoria(gastos: Gasto[], destinatario: string): string | null {
   const buscado = normalizar(destinatario)
   if (!buscado) return null
-  const previos = gastos.filter((g) => normalizar(g.destinatario) === buscado)
-  return previos.sort((a, b) => b.creado - a.creado)[0]?.categoria ?? null
+  const previos = [...gastos].sort((a, b) => b.creado - a.creado)
+  const exacto = previos.find((g) => normalizar(g.destinatario) === buscado)
+  return (exacto ?? previos.find((g) => mismaPersona(normalizar(g.destinatario), buscado)))?.categoria ?? null
 }
 
 /** Agrupa por día gastos ya ordenados por fecha. */

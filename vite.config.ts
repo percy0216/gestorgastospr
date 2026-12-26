@@ -21,7 +21,7 @@ export default defineConfig({
         id: '/',
         name: 'Mis gastos',
         short_name: 'Mis gastos',
-        description: 'Registra tus gastos compartiendo el comprobante de Yape o BBVA.',
+        description: 'Registra tus gastos compartiendo el comprobante de Yape, BBVA o Interbank.',
         lang: 'es-PE',
         start_url: '/',
         display: 'standalone',

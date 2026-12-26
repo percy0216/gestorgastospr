@@ -41,7 +41,7 @@ export function Entrada() {
         <ScanLine aria-hidden size={56} className="text-lima" />
         <h1 className="mt-6 text-5xl leading-[1.05] font-semibold tracking-tight">Mira en qué se va tu plata</h1>
         <p className="mt-4 text-lg text-white/85">
-          Comparte el comprobante de Yape o BBVA y el gasto queda registrado. Solo tú puedes ver tus gastos.
+          Comparte el comprobante de Yape, BBVA o Interbank y el gasto queda registrado. Solo tú puedes ver tus gastos.
         </p>
         <button
           onClick={iniciar}

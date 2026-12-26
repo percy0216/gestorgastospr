@@ -56,6 +56,14 @@ test('sugiere la última categoría del destinatario, sin importar tildes ni may
   expect(sugerirCategoria([gasto({ destinatario: '' })], '')).toBeNull()
 })
 
+test('reconoce a la misma persona aunque cada banco la escriba distinto', () => {
+  const previos = [gasto({ destinatario: 'Rosa Qui', categoria: 'casa' })]
+  expect(sugerirCategoria(previos, 'Rosa M Quispe T')).toBe('casa')
+  expect(sugerirCategoria(previos, 'Rosa Ramos')).toBeNull()
+  expect(sugerirCategoria(previos, 'Rosa')).toBeNull()
+  expect(sugerirCategoria(previos, 'Luis Quispe')).toBeNull()
+})
+
 test('un comprobante sin operación legible tampoco se duplica', () => {
   const c = { origen: 'BBVA' as const, operacion: '', fecha: '2026-12-04T13:14', monto: 4000, destinatario: 'X' }
   expect(idComprobante(c)).toBe('bbva_2026-12-04T13:14_4000')

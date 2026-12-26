@@ -18,8 +18,8 @@ Destino Plin
 Nro. de operación 1234567
 2 PIZZAS A SOLO S/ 47.90`))
   expect(r).toEqual({
-    origen: 'Yape', fecha: '2026-11-11T22:22', destinatario: 'Rosa Qui', operacion: '1234567',
-    zonaMonto: { arriba: 250, abajo: 400 },
+    monto: null, zonaOperacion: null, origen: 'Yape', fecha: '2026-11-11T22:22', destinatario: 'Rosa Qui', operacion: '1234567',
+    zonaMonto: { arriba: 251, abajo: 400 },
   })
 })
 
@@ -35,7 +35,7 @@ Contacto Rosa m quispe t
 Cuenta de origen Cuenta digital BBVA`))
   expect(r).toMatchObject({
     origen: 'BBVA', fecha: '2026-11-27T08:47', destinatario: 'Rosa m quispe t', operacion: '12ADE8012B40',
-    zonaMonto: { arriba: 250, abajo: 300 },
+    zonaMonto: { arriba: 251, abajo: 300 },
   })
 })
 
@@ -46,7 +46,7 @@ Fecha de vencimiento 17 sept 2026 10:00
 Fecha y hora 04 dic 2026 13:14
 Nombre del servicio Empresa de
 agua potable
-Referencia 123`))
+Forma de pago Cuenta Digital Bbva`))
   expect(r).toMatchObject({ fecha: '2026-12-04T13:14', destinatario: 'Empresa de agua potable', operacion: '' })
 })
 
@@ -70,4 +70,73 @@ test('quita el "S/" en alto (Yape) y en la base (BBVA)', () => {
   const t = (x0: number, y0: number, y1: number) => ({ x0, x1: x0 + 8, y0, y1 })
   expect(separarMonto([t(0, 0, 70), t(10, 0, 72), t(20, 0, 100), t(30, 85, 100), t(40, 0, 100)])).toMatchObject({ digitos: 2, separadores: 1 })
   expect(separarMonto([t(0, 0, 80), t(10, 0, 80), t(20, 0, 80), t(30, 70, 80), t(40, 0, 80)])).toMatchObject({ digitos: 2, separadores: 1 })
+})
+
+test('interpreta un Plin de Interbank sin guardar el celular', () => {
+  const r = interpretar(lineas(`Constancia
+¡Pago exitoso!
+s/ 28.00
+Enviado a:
+Rosa M Quispe T
+999 888 777 - Yape
+Comisión:
+GRATIS
+Fecha y hora:
+24 Jul 2026 05:48 PM
+Código de operación:
+12345678`))
+  expect(r).toMatchObject({
+    origen: 'Interbank', fecha: '2026-07-24T17:48', destinatario: 'Rosa M Quispe T', operacion: '12345678',
+    zonaMonto: { arriba: 151, abajo: 300 },
+  })
+  expect(JSON.stringify(r)).not.toContain('999')
+})
+
+test('interpreta un QR de Interbank: comercio en dos líneas y operación ilegible para releer', () => {
+  const r = interpretar(lineas(`Constancia
+Pagaste a través de QR
+Medio de pago:
+Débito Clásica
+4111 11** **** 1111
+Comercio:
+Izi*bodega
+Rosita
+Fecha y hora:
+21 Nov 2026 11:54 PM
+Código de operación:
+OS7/5015`))
+  expect(r).toMatchObject({
+    origen: 'Interbank', destinatario: 'Izi*bodega Rosita', operacion: '', zonaOperacion: { arriba: 1052, abajo: 1156 },
+  })
+})
+
+test('interpreta un Plin de BBVA', () => {
+  const r = interpretar(lineas(`Pagar con Plin
+Plin enviado
+Importe total
+Fecha y hora 17 setiembre 2026, 23:37h
+Nombre del contacto Rosa Milagros Quispe ...
+Número de operación 12ABCD34EF56`))
+  expect(r).toMatchObject({ origen: 'BBVA', fecha: '2026-09-17T23:37', destinatario: 'Rosa Milagros Quispe', operacion: '12ABCD34EF56' })
+})
+
+test('un banco desconocido queda como Otro, con el monto solo si está completo', () => {
+  const t = 'Transferencia exitosa\nComisión S/ 1.00\nMonto S/ 1,250.50\n10 dic 2026 10:00 am\nBeneficiario Rosa Quispe'
+  expect(interpretar(lineas(t))).toMatchObject({ origen: 'Otro', monto: 125050, fecha: '2026-12-10T10:00', destinatario: 'Rosa Quispe' })
+  expect(interpretar(lineas(t.replace('1,250.50', '125')))).toMatchObject({ origen: 'Otro', monto: null })
+  expect(interpretar(lineas('Importe pagado\nPago realizado\n10 dic 2026 10:00'))).toMatchObject({ origen: 'Otro' })
+})
+
+test('no toma como gasto un pago recibido ni un chat', () => {
+  expect(interpretar(lineas('¡Te yapearon!\nS/ 20.00\n10 dic. 2026 10:00 a. m.\nNro. de operación 1234567'))).toBeNull()
+  expect(interpretar(lineas('ya hice el pago exitoso\njaja ok'))).toBeNull()
+})
+
+test('ante trazos dudosos no lee el monto', () => {
+  const t = (x0: number, x1: number, y0: number, y1: number) => ({ x0, x1, y0, y1 })
+  // "S/" pegados en un solo trazo ancho: quitar dos trazos borraría un dígito.
+  expect(separarMonto([t(0, 95, 0, 80), t(100, 140, 0, 80), t(150, 190, 0, 80)]).digitos).toBe(0)
+  // La barra baja de la línea base, como en el QR de Interbank.
+  expect(separarMonto([t(0, 35, 0, 46), t(38, 60, 0, 53), t(70, 90, 0, 46), t(95, 130, 0, 46), t(135, 142, 38, 46), t(150, 185, 0, 46), t(190, 225, 0, 46)]))
+    .toMatchObject({ digitos: 4, separadores: 1 })
 })

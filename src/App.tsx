@@ -82,7 +82,7 @@ function Sesion({ uid, correo }: { uid: string; correo: string }) {
       if (datos) {
         setLeido({ id: idComprobante(datos), datos, foto: URL.createObjectURL(archivo) })
         location.hash = '#/confirmar'
-      } else setAviso({ texto: 'No reconocí un pago de Yape o BBVA en esa imagen.' })
+      } else setAviso({ texto: 'No reconocí un pago en esa imagen.' })
     } catch (e) {
       console.error(e)
       setAviso({ texto: 'No se pudo leer la imagen. Prueba otra vez.' })
@@ -128,7 +128,9 @@ function Sesion({ uid, correo }: { uid: string; correo: string }) {
           key={id}
           titulo="Confirmar gasto"
           boton="Guardar gasto"
-          detalle={operacion ? `${origen}, operación ${operacion}` : origen}
+          detalle={
+            origen === 'Otro' ? 'Banco nuevo para mí: revisa los datos' : operacion ? `${origen}, operación ${operacion}` : origen
+          }
           foto={foto}
           duplicado={gastos.find((g) => g.id === id)}
           inicial={{ ...datos, categoria: sugerirCategoria(gastos, datos.destinatario) }}
