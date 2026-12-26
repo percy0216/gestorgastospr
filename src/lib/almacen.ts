@@ -1,42 +1,35 @@
-import { useSyncExternalStore } from 'react'
+import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore'
+import { useEffect, useMemo, useState } from 'react'
+import { db } from './firebase'
 import type { Gasto } from './gastos'
 
-// Etapa 1: los gastos viven en el teléfono. Firestore reemplazará solo este archivo.
-const CLAVE = 'gastos.v1'
+const coleccion = (uid: string) => collection(db, 'usuarios', uid, 'gastos')
 
-function leer(): Gasto[] {
-  const texto = localStorage.getItem(CLAVE)
-  return texto ? (JSON.parse(texto) as Gasto[]) : []
-}
+/** Gastos de la persona, al día en todos sus dispositivos. gastos es null hasta la primera carga. */
+export function useAlmacen(uid: string) {
+  const [gastos, setGastos] = useState<Gasto[] | null>(null)
+  const [error, setError] = useState(false)
 
-let gastos = leer()
-const oyentes = new Set<() => void>()
-
-function escribir(nuevos: Gasto[]) {
-  localStorage.setItem(CLAVE, JSON.stringify(nuevos))
-  gastos = nuevos
-  oyentes.forEach((f) => f())
-}
-
-window.addEventListener('storage', (e) => {
-  if (e.key !== CLAVE) return
-  gastos = leer()
-  oyentes.forEach((f) => f())
-})
-
-export const useGastos = () =>
-  useSyncExternalStore(
-    (f) => {
-      oyentes.add(f)
-      return () => oyentes.delete(f)
-    },
-    () => gastos,
+  useEffect(
+    () =>
+      onSnapshot(
+        coleccion(uid),
+        (s) => setGastos(s.docs.map((d) => ({ ...(d.data() as Omit<Gasto, 'id'>), id: d.id }))),
+        (e) => {
+          console.error(e)
+          setError(true)
+        },
+      ),
+    [uid],
   )
 
-export const guardarGasto = (g: Gasto) => escribir([...gastos.filter((x) => x.id !== g.id), g])
-export const eliminarGasto = (id: string) => escribir(gastos.filter((g) => g.id !== id))
-export const agregarVarios = (nuevos: Gasto[]) => {
-  const ids = new Set(nuevos.map((g) => g.id))
-  escribir([...gastos.filter((g) => !ids.has(g.id)), ...nuevos])
+  // Sin conexión estas promesas quedan pendientes, pero el cambio ya se ve y se envía al volver la red.
+  const acciones = useMemo(
+    () => ({
+      guardar: ({ id, ...datos }: Gasto) => setDoc(doc(coleccion(uid), id), datos),
+      eliminar: (id: string) => deleteDoc(doc(coleccion(uid), id)),
+    }),
+    [uid],
+  )
+  return { gastos, error, ...acciones }
 }
-export const quitarDonde = (f: (g: Gasto) => boolean) => escribir(gastos.filter((g) => !f(g)))

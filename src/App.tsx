@@ -1,8 +1,10 @@
-import { LoaderCircle } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { eliminarGasto, guardarGasto, useGastos } from './lib/almacen'
+import { useAlmacen } from './lib/almacen'
+import { tomarCompartido } from './lib/compartido'
+import { salir, useSesion } from './lib/firebase'
 import { type Comprobante, type Gasto, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria } from './lib/gastos'
 import { leerComprobante } from './lib/ocr'
+import { Cargando, Entrada } from './pantallas/Entrada'
 import { Formulario } from './pantallas/Formulario'
 import { Categoria, Inicio } from './pantallas/Inicio'
 
@@ -22,7 +24,16 @@ const useRuta = () =>
   )
 
 export function App() {
-  const gastos = useGastos()
+  const usuario = useSesion()
+  if (usuario === undefined) return <Cargando texto="Abriendo…" />
+  if (!usuario) return <Entrada />
+  return <Sesion key={usuario.uid} uid={usuario.uid} correo={usuario.email ?? ''} />
+}
+
+function Sesion({ uid, correo }: { uid: string; correo: string }) {
+  const almacen = useAlmacen(uid)
+  const gastos = almacen.gastos ?? []
+  const listo = almacen.gastos !== null
   const [pantalla = '', param = ''] = useRuta().split('/')
   const [mes, setMes] = useState(() => mesDe(fechaLocal()))
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -47,7 +58,23 @@ export function App() {
   // Reemplaza la entrada para que "atrás" no vuelva a un formulario ya enviado.
   const irAInicio = () => location.replace('#/')
 
-  async function leerFoto(archivo: File) {
+  // Llega aquí una imagen enviada con "Compartir" desde Yape o el banco.
+  useEffect(() => {
+    if (pantalla !== 'compartido' || !listo) return
+    void tomarCompartido().then((imagen) => {
+      irAInicio()
+      if (imagen) void leerFoto(imagen)
+    })
+  }, [pantalla, listo])
+
+  /** El cambio se ve al instante; si el servidor lo rechaza, se avisa. */
+  const enviar = (cambio: Promise<void>) =>
+    void cambio.catch((e: unknown) => {
+      console.error(e)
+      setAviso({ texto: 'No se pudo guardar el último cambio.' })
+    })
+
+  async function leerFoto(archivo: Blob) {
     setLeyendo(true)
     setAviso(null)
     try {
@@ -66,15 +93,16 @@ export function App() {
 
   function guardar(g: Gasto, texto: string) {
     const previo = gastos.find((x) => x.id === g.id)
-    guardarGasto(g)
+    enviar(almacen.guardar(g))
+    setLeido(null)
     setMes(mesDe(g.fecha))
-    setAviso({ texto, deshacer: () => (previo ? guardarGasto(previo) : eliminarGasto(g.id)) })
+    setAviso({ texto, deshacer: () => enviar(previo ? almacen.guardar(previo) : almacen.eliminar(g.id)) })
     irAInicio()
   }
 
   function eliminar(g: Gasto) {
-    eliminarGasto(g.id)
-    setAviso({ texto: 'Gasto eliminado', deshacer: () => guardarGasto(g) })
+    enviar(almacen.eliminar(g.id))
+    setAviso({ texto: 'Gasto eliminado', deshacer: () => enviar(almacen.guardar(g)) })
     irAInicio()
   }
 
@@ -123,18 +151,22 @@ export function App() {
       )
 
     if (pantalla === 'categoria') return <Categoria gastos={gastos} mes={mes} id={param} />
-    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} />
+    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} correo={correo} onSalir={() => void salir()} />
   }
+
+  if (almacen.error)
+    return (
+      <main className="grid min-h-dvh place-content-center gap-4 bg-marca px-6 text-center text-white">
+        <h1 className="text-2xl font-semibold">No se pudieron cargar tus gastos</h1>
+        <button className="min-h-14 rounded-2xl bg-lima font-semibold text-noche" onClick={() => location.reload()}>Reintentar</button>
+      </main>
+    )
+  if (!listo) return <Cargando texto="Cargando tus gastos…" />
 
   return (
     <>
       {contenido()}
-      {leyendo && (
-        <div role="alert" className="fixed inset-0 z-20 grid place-content-center justify-items-center gap-4 bg-marca/95 text-white">
-          <LoaderCircle aria-hidden size={44} className="animate-spin text-lima" />
-          <p className="text-xl font-semibold">Leyendo comprobante…</p>
-        </div>
-      )}
+      {leyendo && <Cargando texto="Leyendo comprobante…" />}
       <div role="status" className="fixed inset-x-0 bottom-24 z-10 mx-auto max-w-md px-5">
         {aviso && (
           <div className="flex min-h-14 items-center justify-between rounded-2xl bg-noche py-1 pr-1 pl-4 text-white shadow-xl ring-1 ring-white/15">

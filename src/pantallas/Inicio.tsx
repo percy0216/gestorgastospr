@@ -1,9 +1,8 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, ScanLine } from 'lucide-react'
-import { agregarVarios, quitarDonde } from '../lib/almacen'
-import { esEjemplo, gastosDeEjemplo } from '../lib/ejemplos'
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Plus, ScanLine } from 'lucide-react'
 import {
   type Gasto, agruparPorDia, categoriaPorId, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
 } from '../lib/gastos'
+import { useInstalar } from '../lib/instalar'
 import { IconoCategoria, Pantalla, botonRedondo } from './piezas'
 
 const nombreMes = (mes: string) =>
@@ -51,9 +50,12 @@ interface Props {
   mes: string
   setMes: (mes: string) => void
   onFoto: (archivo: File) => void
+  correo: string
+  onSalir: () => void
 }
 
-export function Inicio({ gastos, mes, setMes, onFoto }: Props) {
+export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir }: Props) {
+  const instalar = useInstalar()
   const delMes = gastosDelMes(gastos, mes)
   const resumen = resumenPorCategoria(delMes)
   const total = soles(sumar(delMes))
@@ -95,11 +97,6 @@ export function Inicio({ gastos, mes, setMes, onFoto }: Props) {
         <div className="py-6">
           <h2 className="text-2xl font-semibold tracking-tight">Aún no hay gastos este mes</h2>
           <p className="mt-2 text-suave">Elige la captura de un pago con Yape o BBVA y la app completa el monto, la fecha y el nombre.</p>
-          {gastos.length === 0 && (
-            <button className="mt-4 min-h-12 font-semibold text-enlace" onClick={() => agregarVarios(gastosDeEjemplo())}>
-              Ver la app con ejemplos
-            </button>
-          )}
         </div>
       ) : (
         <>
@@ -130,12 +127,19 @@ export function Inicio({ gastos, mes, setMes, onFoto }: Props) {
         </>
       )}
 
-      {gastos.some(esEjemplo) && (
-        <p className="mt-8 flex items-center justify-between gap-3 rounded-2xl bg-relieve py-1 pr-1 pl-4 text-sm text-suave">
-          Hay gastos de ejemplo en la lista.
-          <button className="min-h-12 px-3 font-semibold text-enlace" onClick={() => quitarDonde(esEjemplo)}>Quitarlos</button>
-        </p>
+      {instalar && (
+        <button onClick={instalar} className="mt-8 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-relieve px-4 py-3 text-left">
+          <Download aria-hidden size={22} className="shrink-0 text-enlace" />
+          <span>
+            <span className="block font-semibold">Instalar en este teléfono</span>
+            <span className="block text-sm text-suave">Así aparece al compartir desde Yape.</span>
+          </span>
+        </button>
       )}
+      <p className="mt-8 flex items-center justify-between gap-3 text-sm text-suave">
+        <span className="min-w-0 truncate">{correo}</span>
+        <button className="min-h-12 shrink-0 font-semibold text-enlace" onClick={onSalir}>Cerrar sesión</button>
+      </p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 bg-hoja">
         <div className="mx-auto flex max-w-md gap-2.5 px-5 pt-3 pb-5">

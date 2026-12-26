@@ -1,5 +1,45 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({ plugins: [react(), tailwindcss()] })
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectRegister: false, // se registra en main.tsx
+      injectManifest: {
+        // Incluye el lector de comprobantes, para que funcione sin conexión.
+        globPatterns: ['**/*.{js,css,html,woff2,png,svg,gz}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+      },
+      manifest: {
+        id: '/',
+        name: 'Mis gastos',
+        short_name: 'Mis gastos',
+        description: 'Registra tus gastos compartiendo el comprobante de Yape o BBVA.',
+        lang: 'es-PE',
+        start_url: '/',
+        display: 'standalone',
+        orientation: 'portrait',
+        theme_color: '#2b36d9',
+        background_color: '#2b36d9',
+        icons: [
+          { src: '/icono-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icono-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icono-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+        share_target: {
+          action: '/compartir',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'comprobante', accept: ['image/*'] }] },
+        },
+      },
+    }),
+  ],
+})
