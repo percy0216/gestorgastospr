@@ -14,14 +14,21 @@ function instalar() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   revisar();
   ScriptApp.newTrigger('revisar').timeBased().everyMinutes(10).create();
-  ScriptApp.newTrigger('recordar').timeBased().everyDays(1).atHour(21).nearMinute(0).inTimezone('America/Lima').create();
-  console.log('Listo: revisaré tu correo cada 10 minutos y te recordaré cada noche a las 9.');
+  console.log('Listo: revisaré tu correo cada 10 minutos y te recordaré a la hora que elijas en la app.');
   var enviados = avisar('Recordatorios listos', 'Así te avisaré cuando haya gastos por registrar.');
   console.log(enviados ? 'Envié un aviso de prueba a ' + enviados + ' teléfono(s).'
     : 'Ningún teléfono recibió el aviso de prueba. Activa "Recordatorios" en la app y ejecuta instalar otra vez.');
 }
 
 function revisar() {
+  try {
+    leerCorreos();
+  } finally {
+    recordar(); // aunque falle Gmail
+  }
+}
+
+function leerCorreos() {
   var memoria = PropertiesService.getUserProperties();
   var vistos = JSON.parse(memoria.getProperty('vistos') || '[]');
   var consulta = 'newer_than:' + DIAS + 'd {from:bbva from:bcp from:viabcp from:notificacionesbcp}';
@@ -46,34 +53,55 @@ function revisar() {
   }
 }
 
-/** Recordatorio de cada noche. */
+/** Una vez al día, a cada teléfono en la hora que eligió en la app. */
 function recordar() {
-  var n = (firestore('get', '/pagos?pageSize=300&mask.fieldPaths=fecha').documents || []).length;
-  var aviso = textoRecordatorio(n);
-  avisar(aviso.titulo, aviso.texto);
-}
-
-/** Envía una notificación a cada teléfono con los recordatorios activos. Devuelve a cuántos llegó. */
-function avisar(titulo, texto) {
-  var enviados = 0;
+  var memoria = PropertiesService.getUserProperties();
+  var ahora = fechaDeLima(Date.now());
+  var hoy = ahora.slice(0, 10);
+  var enviados = JSON.parse(memoria.getProperty('recordados') || '{}');
   try {
-    (firestore('get', '/telefonos').documents || []).forEach(function (t) {
-      var r = llamar('post', 'https://fcm.googleapis.com/v1/projects/' + PROYECTO + '/messages:send', {
-        message: {
-          token: t.fields.token.stringValue,
-          data: { titulo: titulo, texto: texto },
-          webpush: { headers: { Urgency: 'high', TTL: '43200' } }
-        }
-      });
-      if (r.getResponseCode() === 200) enviados++;
-      // El teléfono desinstaló la app o apagó los avisos.
-      else if (/UNREGISTERED/.test(r.getContentText())) firestore('delete', '/telefonos/' + t.name.split('/').pop());
-      else console.error('El aviso no salió: ' + r.getContentText());
+    var toca = telefonos().filter(function (t) { return t.hora === Number(ahora.slice(11, 13)) && enviados[t.id] !== hoy; });
+    if (!toca.length) return;
+    var aviso = textoRecordatorio((firestore('get', '/pagos?pageSize=300&mask.fieldPaths=fecha').documents || []).length);
+    toca.forEach(function (t) {
+      if (!enviarA(t, aviso.titulo, aviso.texto)) return;
+      enviados[t.id] = hoy;
+      memoria.setProperty('recordados', JSON.stringify(enviados));
     });
   } catch (e) {
-    console.error(e); // un aviso que falla no debe frenar el registro de pagos
+    console.error(e);
   }
-  return enviados;
+}
+
+/** Avisa a todos los teléfonos con recordatorios activos. Devuelve a cuántos llegó. */
+function avisar(titulo, texto) {
+  try {
+    return telefonos().filter(function (t) { return enviarA(t, titulo, texto); }).length;
+  } catch (e) {
+    console.error(e); // un aviso que falla no debe frenar el registro de pagos
+    return 0;
+  }
+}
+
+function telefonos() {
+  return (firestore('get', '/telefonos').documents || []).map(function (d) {
+    return { id: d.name.split('/').pop(), token: d.fields.token.stringValue, hora: d.fields.hora ? Number(d.fields.hora.integerValue) : 21 };
+  });
+}
+
+function enviarA(telefono, titulo, texto) {
+  var r = llamar('post', 'https://fcm.googleapis.com/v1/projects/' + PROYECTO + '/messages:send', {
+    message: {
+      token: telefono.token,
+      data: { titulo: titulo, texto: texto },
+      webpush: { headers: { Urgency: 'high', TTL: '43200' } }
+    }
+  });
+  if (r.getResponseCode() === 200) return true;
+  // El teléfono desinstaló la app o apagó los avisos.
+  if (/UNREGISTERED/.test(r.getContentText())) firestore('delete', '/telefonos/' + telefono.id);
+  else console.error('El aviso no salió: ' + r.getContentText());
+  return false;
 }
 
 function firestore(metodo, ruta, datos) {

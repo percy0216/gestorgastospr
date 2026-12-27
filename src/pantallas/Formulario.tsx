@@ -1,7 +1,8 @@
-import { ArrowLeft, CopyCheck, Trash2, X } from 'lucide-react'
+import { CopyCheck, Trash2, X } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { CATEGORIAS, type Gasto, leerMonto, montoEditable, soles } from '../lib/gastos'
-import { IconoCategoria, Pantalla, botonRedondo } from './piezas'
+import { useCategorias } from '../lib/categorias'
+import { type Gasto, leerMonto, montoEditable, soles } from '../lib/gastos'
+import { Insignia, Pantalla, Volver, botonRedondo, campo } from './piezas'
 
 export type Valores = Pick<Gasto, 'monto' | 'fecha' | 'destinatario' | 'categoria'>
 
@@ -18,9 +19,8 @@ interface Props {
   textoEliminar?: string
 }
 
-const campo = 'mt-2 block min-h-14 w-full rounded-2xl border-2 bg-relieve px-4 text-base font-normal text-tinta placeholder:text-suave'
-
 export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, onGuardar, onEliminar, textoEliminar = 'Eliminar gasto' }: Props) {
+  const categorias = useCategorias()
   const [monto, setMonto] = useState(inicial.monto === null ? '' : montoEditable(inicial.monto))
   const [fecha, setFecha] = useState(inicial.fecha ?? '')
   const [destinatario, setDestinatario] = useState(inicial.destinatario)
@@ -41,7 +41,7 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
 
   const barra = (
     <div className="flex items-center gap-3">
-      <a href="#/" aria-label="Volver" className={botonRedondo}><ArrowLeft size={22} /></a>
+      <Volver a="#/" />
       <div className="min-w-0 flex-1">
         <h1 className="text-lg font-semibold">{titulo}</h1>
         {detalle && <p className="truncate text-sm text-white/80">{detalle}</p>}
@@ -120,7 +120,7 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
           <fieldset aria-describedby="error-categoria">
             <legend className="text-lg font-semibold">¿En qué fue?</legend>
             <div className="mt-3 grid grid-cols-3 gap-2.5">
-              {CATEGORIAS.map((c) => (
+              {categorias.map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -129,8 +129,8 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
                   className="flex min-h-26 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-transparent bg-relieve text-sm font-medium transition-transform active:scale-95 motion-reduce:transition-none"
                   style={categoria === c.id ? { borderColor: c.color, background: `color-mix(in srgb, ${c.color} 12%, var(--hoja))` } : undefined}
                 >
-                  <IconoCategoria id={c.id} />
-                  {c.nombre}
+                  <Insignia {...c} />
+                  <span className="max-w-full truncate px-1">{c.nombre}</span>
                 </button>
               ))}
             </div>

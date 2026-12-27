@@ -28,17 +28,30 @@ export interface Pendiente extends Omit<Gasto, 'categoria' | 'creado'> {
   nota: string
 }
 
-export const CATEGORIAS = [
-  { id: 'comida', nombre: 'Comida', color: '#f0603a' },
-  { id: 'transporte', nombre: 'Transporte', color: '#1f9bd8' },
-  { id: 'casa', nombre: 'Casa', color: '#8a5cf0' },
-  { id: 'servicios', nombre: 'Servicios', color: '#d99a06' },
-  { id: 'salud', nombre: 'Salud', color: '#12a071' },
-  { id: 'otros', nombre: 'Otros', color: '#7b8496' },
+export interface Categoria {
+  id: string
+  nombre: string
+  color: string
+  /** Clave de ICONOS, en piezas.tsx. */
+  icono: string
+}
+
+/** Recibe los gastos cuya categoría se eliminó; por eso no se puede borrar. */
+export const OTROS = 'otros'
+export const MAX_CATEGORIAS = 30
+
+/** Las de partida, hasta que la persona las cambie. */
+export const CATEGORIAS: Categoria[] = [
+  { id: 'comida', nombre: 'Comida', color: '#f0603a', icono: 'comida' },
+  { id: 'transporte', nombre: 'Transporte', color: '#1f9bd8', icono: 'transporte' },
+  { id: 'casa', nombre: 'Casa', color: '#8a5cf0', icono: 'casa' },
+  { id: 'servicios', nombre: 'Servicios', color: '#d99a06', icono: 'servicios' },
+  { id: 'salud', nombre: 'Salud', color: '#12a071', icono: 'salud' },
+  { id: OTROS, nombre: 'Otros', color: '#7b8496', icono: 'otros' },
 ]
 
-export const categoriaPorId = (id: string) =>
-  CATEGORIAS.find((c) => c.id === id) ?? CATEGORIAS[CATEGORIAS.length - 1]!
+export const categoriaPorId = (categorias: Categoria[], id: string) =>
+  categorias.find((c) => c.id === id) ?? categorias.find((c) => c.id === OTROS) ?? CATEGORIAS[CATEGORIAS.length - 1]!
 
 /** Convierte "12.5" o "12,50" a céntimos. Devuelve null si no es un monto mayor que cero. */
 export function leerMonto(texto: string): number | null {
@@ -85,10 +98,10 @@ export const gastosDelMes = (gastos: Gasto[], mes: string) =>
 
 export const sumar = (gastos: Gasto[]) => gastos.reduce((t, g) => t + g.monto, 0)
 
-export function resumenPorCategoria(gastos: Gasto[]) {
+export function resumenPorCategoria(gastos: Gasto[], categorias: Categoria[]) {
   const total = sumar(gastos)
-  return CATEGORIAS.map((categoria) => {
-    const suma = sumar(gastos.filter((g) => categoriaPorId(g.categoria).id === categoria.id))
+  return categorias.map((categoria) => {
+    const suma = sumar(gastos.filter((g) => categoriaPorId(categorias, g.categoria).id === categoria.id))
     return { categoria, total: suma, porcentaje: total ? (suma / total) * 100 : 0 }
   })
     .filter((r) => r.total > 0)

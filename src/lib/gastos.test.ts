@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import {
-  type Gasto, agruparPorDia, dudaDe, gastosDelMes, idComprobante, idGasto, leerMonto, moverMes, resumenPorCategoria, soles, sugerirCategoria,
+  CATEGORIAS, type Gasto, agruparPorDia, dudaDe, gastosDelMes, idComprobante, idGasto, leerMonto, moverMes, resumenPorCategoria, soles, sugerirCategoria,
 } from './gastos'
 
 const gasto = (p: Partial<Gasto>): Gasto => ({
@@ -42,7 +42,7 @@ test('filtra el mes y ordena del más reciente al más antiguo', () => {
 })
 
 test('resume por categoría de mayor a menor', () => {
-  const r = resumenPorCategoria([gasto({ monto: 2500 }), gasto({ monto: 7500, categoria: 'casa' })])
+  const r = resumenPorCategoria([gasto({ monto: 2500 }), gasto({ monto: 7500, categoria: 'casa' })], CATEGORIAS)
   expect(r.map((x) => [x.categoria.id, x.porcentaje])).toEqual([['casa', 75], ['comida', 25]])
 })
 

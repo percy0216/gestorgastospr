@@ -1,7 +1,7 @@
 # Pagos desde el correo
 
 Lee los avisos de BBVA y BCP en Gmail, los deja en la app como "por confirmar" y envía los recordatorios al teléfono.
-Para recibirlos, activa primero **Recordatorios** en la app, al final de Inicio.
+Para recibirlos, activa primero **Recordatorios** en la app, en Mi perfil.
 
 1. Entra a <https://script.google.com> con la cuenta de Gmail donde llegan los avisos y crea un **Proyecto nuevo**.
 2. Borra lo que haya en `Código.gs` y pega el contenido de `Codigo.gs`.

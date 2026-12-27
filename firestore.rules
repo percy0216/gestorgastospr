@@ -8,6 +8,13 @@ service cloud.firestore {
       allow create, update: if esDuenio(uid) && gastoValido(request.resource.data);
     }
 
+    match /usuarios/{uid}/ajustes/app {
+      allow read: if esDuenio(uid);
+      allow create, update: if esDuenio(uid) && request.resource.data.keys().hasOnly(['categorias'])
+        && request.resource.data.categorias is list
+        && request.resource.data.categorias.size() > 0 && request.resource.data.categorias.size() <= 30;
+    }
+
     // Pagos leídos del correo, a la espera de confirmar. Los escribe correo/Codigo.gs con permiso de administrador.
     match /correos/{correo}/pagos/{pago} {
       allow read, write: if esCorreo(correo);
@@ -16,8 +23,9 @@ service cloud.firestore {
     // Teléfonos que pidieron recordatorios.
     match /correos/{correo}/telefonos/{telefono} {
       allow read, delete: if esCorreo(correo);
-      allow create, update: if esCorreo(correo) && request.resource.data.keys().hasOnly(['token'])
-        && request.resource.data.token is string && request.resource.data.token.size() <= 1000;
+      allow create, update: if esCorreo(correo) && request.resource.data.keys().hasOnly(['token', 'hora'])
+        && request.resource.data.token is string && request.resource.data.token.size() <= 1000
+        && request.resource.data.get('hora', 21) is int;
     }
 
     function esCorreo(correo) {

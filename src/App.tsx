@@ -1,15 +1,21 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useAlmacen, usePendientes } from './lib/almacen'
+import { useAlmacen, useMisCategorias, usePendientes } from './lib/almacen'
 import { SinPermiso, useAvisos } from './lib/avisos'
 import { useBloqueo } from './lib/bloqueo'
+import { Categorias } from './lib/categorias'
 import { tomarCompartido } from './lib/compartido'
+import { aCsv, descargar } from './lib/csv'
 import { salir, useSesion } from './lib/firebase'
-import { type Comprobante, type Gasto, type Pendiente, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria } from './lib/gastos'
+import {
+  CATEGORIAS, type Categoria as TipoCategoria, type Comprobante, type Gasto, type Pendiente, categoriaPorId, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria,
+} from './lib/gastos'
 import { leerComprobante } from './lib/ocr'
 import { Bloqueo } from './pantallas/Bloqueo'
+import { EditarCategoria, ListaCategorias } from './pantallas/Categorias'
 import { Cargando, Entrada } from './pantallas/Entrada'
 import { Formulario } from './pantallas/Formulario'
 import { Categoria, Inicio } from './pantallas/Inicio'
+import { Perfil } from './pantallas/Perfil'
 
 interface Aviso {
   texto: string
@@ -30,17 +36,18 @@ export function App() {
   const usuario = useSesion()
   if (usuario === undefined) return <Cargando texto="Abriendo…" />
   if (!usuario) return <Entrada />
-  return <Protegida key={usuario.uid} uid={usuario.uid} correo={usuario.email ?? ''} nombre={usuario.displayName ?? ''} />
+  return <Protegida key={usuario.uid} uid={usuario.uid} correo={usuario.email ?? ''} nombre={usuario.displayName ?? ''} foto={usuario.photoURL ?? ''} />
 }
 
 interface Cuenta {
   uid: string
   correo: string
   nombre: string
+  foto: string
 }
 
 /** La sesión sigue montada mientras está bloqueada: no se pierde un gasto a medio escribir. */
-function Protegida({ uid, correo, nombre }: Cuenta) {
+function Protegida({ uid, correo, nombre, foto }: Cuenta) {
   const bloqueo = useBloqueo(uid, correo)
   const avisos = useAvisos(uid, correo)
   const cerrar = () => {
@@ -53,7 +60,7 @@ function Protegida({ uid, correo, nombre }: Cuenta) {
     <>
       {bloqueo.bloqueado && <Bloqueo onAbrir={bloqueo.abrir} onSalir={cerrar} />}
       <div hidden={bloqueo.bloqueado}>
-        <Sesion uid={uid} correo={correo} nombre={nombre} bloqueo={bloqueo} avisos={avisos} onSalir={cerrar} />
+        <Sesion uid={uid} correo={correo} nombre={nombre} foto={foto} bloqueo={bloqueo} avisos={avisos} onSalir={cerrar} />
       </div>
     </>
   )
@@ -65,11 +72,13 @@ interface PropsSesion extends Cuenta {
   onSalir: () => void
 }
 
-function Sesion({ uid, correo, nombre, bloqueo, avisos, onSalir }: PropsSesion) {
+function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSalir }: PropsSesion) {
   const almacen = useAlmacen(uid)
   const buzon = usePendientes(correo)
+  const { categorias: misCategorias, guardarCategorias } = useMisCategorias(uid)
+  const categorias = misCategorias ?? CATEGORIAS
   const gastos = almacen.gastos ?? []
-  const listo = almacen.gastos !== null
+  const listo = almacen.gastos !== null && misCategorias !== null
   const [pantalla = '', param = ''] = useRuta().split('/')
   const [mes, setMes] = useState(() => mesDe(fechaLocal()))
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -191,6 +200,18 @@ function Sesion({ uid, correo, nombre, bloqueo, avisos, onSalir }: PropsSesion) 
     irAInicio()
   }
 
+  /** Si la categoría sugerida ya no existe, se deja sin elegir. */
+  function sugerir(destinatario: string) {
+    const id = sugerirCategoria(gastos, destinatario)
+    return categorias.some((c) => c.id === id) ? id : null
+  }
+
+  function cambiarCategorias(lista: TipoCategoria[], texto: string) {
+    enviar(guardarCategorias(lista))
+    setAviso({ texto, deshacer: () => enviar(guardarCategorias(categorias)) })
+    location.replace('#/categorias')
+  }
+
   function contenido() {
     if (pantalla === 'nuevo')
       return (
@@ -218,7 +239,7 @@ function Sesion({ uid, correo, nombre, bloqueo, avisos, onSalir }: PropsSesion) 
           }
           foto={foto}
           duplicado={gastos.find((g) => g.id === id)}
-          inicial={{ ...datos, categoria: sugerirCategoria(gastos, datos.destinatario) }}
+          inicial={{ ...datos, categoria: sugerir(datos.destinatario) }}
           onGuardar={(v) => guardar({ ...v, id, origen, operacion, creado: Date.now() }, 'Gasto guardado')}
         />
       )
@@ -233,7 +254,7 @@ function Sesion({ uid, correo, nombre, bloqueo, avisos, onSalir }: PropsSesion) 
           titulo="Confirmar pago"
           boton="Guardar gasto"
           detalle={nota ? `${nota}: escribe cuánto fue en soles` : `Del correo de ${datos.origen}`}
-          inicial={{ ...datos, monto: datos.monto || null, categoria: sugerirCategoria(gastos, datos.destinatario) }}
+          inicial={{ ...datos, monto: datos.monto || null, categoria: sugerir(datos.destinatario) }}
           onGuardar={(v) => guardar({ ...datos, ...v, id, creado: Date.now() }, 'Gasto guardado')}
           onEliminar={() => descartar(pendiente)}
           textoEliminar="No es un gasto, descartar"
@@ -248,14 +269,47 @@ function Sesion({ uid, correo, nombre, bloqueo, avisos, onSalir }: PropsSesion) 
           key={editado.id}
           titulo="Editar gasto"
           boton="Guardar cambios"
-          inicial={editado}
+          inicial={{ ...editado, categoria: categoriaPorId(categorias, editado.categoria).id }}
           onGuardar={(v) => guardar({ ...editado, ...v }, 'Cambios guardados')}
           onEliminar={() => eliminar(editado)}
         />
       )
 
+    if (pantalla === 'perfil')
+      return (
+        <Perfil
+          nombre={nombre}
+          correo={correo}
+          foto={fotoCuenta}
+          cuantosGastos={gastos.length}
+          bloqueo={bloqueo}
+          onBloqueo={alternarBloqueo}
+          avisos={avisos}
+          onAvisos={alternarAvisos}
+          onDescargar={() => descargar(`mis-gastos-${fechaLocal().slice(0, 10)}.csv`, aCsv(gastos, categorias))}
+          onSalir={onSalir}
+        />
+      )
+
+    const categoria = pantalla === 'categorias' ? categorias.find((c) => c.id === param) : undefined
+    if (categoria || (pantalla === 'categorias' && param === 'nueva'))
+      return (
+        <EditarCategoria
+          key={param}
+          categoria={categoria}
+          cuantosGastos={gastos.filter((g) => g.categoria === param).length}
+          onGuardar={(v) =>
+            categoria
+              ? cambiarCategorias(categorias.map((c) => (c === categoria ? { ...v, id: c.id } : c)), 'Categoría guardada')
+              : cambiarCategorias([...categorias, { ...v, id: crypto.randomUUID() }], 'Categoría creada')
+          }
+          onEliminar={() => cambiarCategorias(categorias.filter((c) => c !== categoria), 'Categoría eliminada')}
+        />
+      )
+    if (pantalla === 'categorias') return <ListaCategorias />
+
     if (pantalla === 'categoria') return <Categoria gastos={gastos} mes={mes} id={param} />
-    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} correo={correo} onSalir={onSalir} bloqueo={bloqueo} onBloqueo={alternarBloqueo} avisos={avisos} onAvisos={alternarAvisos} pendientes={pendientes} nombre={nombre} />
+    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} pendientes={pendientes} nombre={nombre || correo} foto={fotoCuenta} />
   }
 
   if (almacen.error)
@@ -268,7 +322,7 @@ function Sesion({ uid, correo, nombre, bloqueo, avisos, onSalir }: PropsSesion) 
   if (!listo) return <Cargando texto="Cargando tus gastos…" />
 
   return (
-    <>
+    <Categorias value={categorias}>
       {contenido()}
       {leyendo && <Cargando texto="Leyendo comprobante…" />}
       <div role="status" className="fixed inset-x-0 bottom-24 z-10 mx-auto max-w-md px-5">
@@ -289,6 +343,6 @@ function Sesion({ uid, correo, nombre, bloqueo, avisos, onSalir }: PropsSesion) 
           </div>
         )}
       </div>
-    </>
+    </Categorias>
   )
 }

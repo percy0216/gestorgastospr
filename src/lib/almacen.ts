@@ -1,14 +1,15 @@
 import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { db } from './firebase'
-import type { Gasto, Pendiente } from './gastos'
+import { CATEGORIAS, type Categoria, type Gasto, type Pendiente } from './gastos'
 
 const coleccion = (uid: string) => collection(db, 'usuarios', uid, 'gastos')
 const buzon = (correo: string) => collection(db, 'correos', correo.toLowerCase(), 'pagos')
 
 const telefono = (correo: string, id: string) => doc(db, 'correos', correo.toLowerCase(), 'telefonos', id)
 
-export const guardarTelefono = (correo: string, id: string, token: string) => setDoc(telefono(correo, id), { token })
+export const guardarTelefono = (correo: string, id: string, token: string, hora: number) =>
+  setDoc(telefono(correo, id), { token, hora })
 export const quitarTelefono = (correo: string, id: string) => deleteDoc(telefono(correo, id))
 
 /** Gastos de la persona, al día en todos sus dispositivos. gastos es null hasta la primera carga. */
@@ -38,6 +39,26 @@ export function useAlmacen(uid: string) {
     [uid],
   )
   return { gastos, error, ...acciones }
+}
+
+/** Categorías de la persona. null hasta la primera carga; las de partida si nunca las cambió. */
+export function useMisCategorias(uid: string) {
+  const [categorias, setCategorias] = useState<Categoria[] | null>(null)
+  const ajustes = useMemo(() => doc(db, 'usuarios', uid, 'ajustes', 'app'), [uid])
+
+  useEffect(
+    () =>
+      onSnapshot(
+        ajustes,
+        (d) => setCategorias((d.data()?.categorias as Categoria[] | undefined) ?? CATEGORIAS),
+        (e) => {
+          console.error(e)
+          setCategorias((previas) => previas ?? CATEGORIAS)
+        },
+      ),
+    [ajustes],
+  )
+  return { categorias, guardarCategorias: (lista: Categoria[]) => setDoc(ajustes, { categorias: lista }) }
 }
 
 /** Pagos que llegaron por correo y esperan confirmación. Si falla, la app sigue funcionando sin ellos. */

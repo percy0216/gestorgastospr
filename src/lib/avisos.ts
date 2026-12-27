@@ -9,7 +9,11 @@ interface Config {
   uid: string
   /** Identifica este teléfono, para no dejar repetidos cuando cambia el token. */
   id: string
+  /** Hora del recordatorio diario, de 0 a 23. */
+  hora?: number
 }
+
+const HORA_INICIAL = 21
 
 function leerConfig(uid: string): Config | null {
   try {
@@ -32,8 +36,13 @@ export function useAvisos(uid: string, correo: string) {
 
   // El token puede cambiar con el tiempo: se renueva al abrir la app.
   useEffect(() => {
-    if (activo && config) obtenerToken().then((t) => guardarTelefono(correo, config.id, t)).catch((e) => console.error(e))
+    if (activo && config) obtenerToken().then((t) => guardarTelefono(correo, config.id, t, config.hora ?? HORA_INICIAL)).catch((e) => console.error(e))
   }, [activo, config, correo])
+
+  function anotar(nueva: Config) {
+    localStorage.setItem(CLAVE, JSON.stringify(nueva))
+    setConfig(nueva)
+  }
 
   async function quitar() {
     if (!config) return
@@ -47,6 +56,8 @@ export function useAvisos(uid: string, correo: string) {
     disponible,
     activo,
     activando,
+    hora: config?.hora ?? HORA_INICIAL,
+    cambiarHora: (hora: number) => config && anotar({ ...config, hora }),
     quitar,
     async alternar() {
       if (activo) return quitar()
@@ -57,9 +68,7 @@ export function useAvisos(uid: string, correo: string) {
       } finally {
         setActivando(false)
       }
-      const nueva = config ?? { uid, id: crypto.randomUUID() }
-      localStorage.setItem(CLAVE, JSON.stringify(nueva))
-      setConfig(nueva)
+      anotar(config ?? { uid, id: crypto.randomUUID() })
     },
   }
 }

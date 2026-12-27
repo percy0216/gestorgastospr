@@ -1,10 +1,10 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Bell, Download, Fingerprint, type LucideIcon, Mail, Plus, RefreshCw, ScanLine } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Mail, Plus, RefreshCw, ScanLine } from 'lucide-react'
 import {
   type Gasto, type Pendiente, agruparPorDia, categoriaPorId, dudaDe, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
 } from '../lib/gastos'
 import { useActualizar } from '../lib/actualizar'
-import { useInstalar } from '../lib/instalar'
-import { IconoCategoria, Pantalla, botonRedondo } from './piezas'
+import { useCategorias } from '../lib/categorias'
+import { Avatar, IconoCategoria, Pantalla, Volver, botonRedondo } from './piezas'
 
 const nombreMes = (mes: string) =>
   new Date(`${mes}-01T00:00`).toLocaleDateString('es-PE', { month: 'long', year: 'numeric' })
@@ -20,6 +20,7 @@ function nombreDia(dia: string) {
 const cuantos = (n: number) => (n === 1 ? '1 gasto' : `${n} gastos`)
 
 function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
+  const categorias = useCategorias()
   return agruparPorDia(gastos).map(({ dia, lista }) => (
     <section key={dia} className="mt-5">
       <h3 className="flex justify-between text-sm text-suave">
@@ -32,7 +33,7 @@ function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
             <a href={`#/editar/${g.id}`} className="-mx-3 flex items-center gap-3 rounded-2xl px-3 py-2.5 active:bg-relieve">
               <IconoCategoria id={g.categoria} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{g.destinatario || categoriaPorId(g.categoria).nombre}</span>
+                <span className="block truncate font-medium">{g.destinatario || categoriaPorId(categorias, g.categoria).nombre}</span>
                 <span className="block text-sm text-suave">
                   {g.fecha.slice(11)}{g.origen !== 'manual' && ` · ${g.origen === 'Otro' ? 'Otro banco' : g.origen}`}
                 </span>
@@ -44,21 +45,6 @@ function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
       </ul>
     </section>
   ))
-}
-
-function Interruptor({ icono: Icono, titulo, detalle, activo, ocupado, onClick }: { icono: LucideIcon; titulo: string; detalle: string; activo: boolean; ocupado?: boolean; onClick: () => void }) {
-  return (
-    <button role="switch" aria-checked={activo} disabled={ocupado} onClick={onClick} className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-relieve px-4 py-3 text-left">
-      <Icono aria-hidden size={22} className="shrink-0 text-enlace" />
-      <span className="flex-1">
-        <span className="block font-semibold">{titulo}</span>
-        <span className="block text-sm text-suave">{detalle}</span>
-      </span>
-      <span aria-hidden className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 ${activo ? 'justify-end bg-enlace' : 'bg-suave/50'}`}>
-        <span className="size-5 rounded-full bg-hoja" />
-      </span>
-    </button>
-  )
 }
 
 function PorConfirmar({ pendientes, gastos, nombre }: { pendientes: Pendiente[]; gastos: Gasto[]; nombre: string }) {
@@ -94,30 +80,25 @@ interface Props {
   mes: string
   setMes: (mes: string) => void
   onFoto: (archivo: File) => void
-  correo: string
-  onSalir: () => void
-  bloqueo: { disponible: boolean; activo: boolean }
-  onBloqueo: () => void
-  avisos: { disponible: boolean; activo: boolean; activando: boolean }
-  onAvisos: () => void
   pendientes: Pendiente[]
   nombre: string
+  foto: string
 }
 
-export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, onBloqueo, avisos, onAvisos, pendientes, nombre }: Props) {
+export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto }: Props) {
   const actualizar = useActualizar()
-  const instalar = useInstalar()
+  const categorias = useCategorias()
   const delMes = gastosDelMes(gastos, mes)
-  const resumen = resumenPorCategoria(delMes)
+  const resumen = resumenPorCategoria(delMes, categorias)
   const total = soles(sumar(delMes))
 
   return (
     <Pantalla
       cabecera={
         <>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
             <button aria-label="Mes anterior" className={botonRedondo} onClick={() => setMes(moverMes(mes, -1))}><ChevronLeft /></button>
-            <h1 className="font-medium first-letter:uppercase">{nombreMes(mes)}</h1>
+            <h1 className="min-w-0 flex-1 text-center font-medium first-letter:uppercase">{nombreMes(mes).replace(' de ', ' ')}</h1>
             <button
               aria-label="Mes siguiente"
               className={botonRedondo}
@@ -126,6 +107,9 @@ export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, 
             >
               <ChevronRight />
             </button>
+            <a href="#/perfil" aria-label="Mi perfil" className="ml-2 rounded-full ring-2 ring-white/70 focus-visible:outline-white">
+              <Avatar foto={foto} nombre={nombre} className="size-12 text-lg" />
+            </a>
           </div>
           <p className="mt-6 text-white/80">Gastaste</p>
           <p className={`font-semibold tracking-tight ${total.length > 11 ? 'text-5xl' : 'text-6xl'}`}>{total}</p>
@@ -185,29 +169,6 @@ export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, 
         </>
       )}
 
-      {instalar && (
-        <button onClick={instalar} className="mt-8 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-relieve px-4 py-3 text-left">
-          <Download aria-hidden size={22} className="shrink-0 text-enlace" />
-          <span>
-            <span className="block font-semibold">Instalar en este teléfono</span>
-            <span className="block text-sm text-suave">Así aparece al compartir desde Yape.</span>
-          </span>
-        </button>
-      )}
-      <div className={`${instalar ? 'mt-2.5' : 'mt-8'} space-y-2.5`}>
-        {avisos.disponible && (
-          <Interruptor icono={Bell} titulo="Recordatorios" detalle={avisos.activando ? 'Activando, espera un momento…' : 'Al llegar un pago por correo y cada noche a las 9.'} activo={avisos.activo} ocupado={avisos.activando} onClick={onAvisos} />
-        )}
-        {(bloqueo.disponible || bloqueo.activo) && (
-          <Interruptor icono={Fingerprint} titulo="Bloquear con huella" detalle="La pide al abrir la app en este teléfono." activo={bloqueo.activo} onClick={onBloqueo} />
-        )}
-      </div>
-      <p className="mt-8 flex items-center justify-between gap-3 text-sm text-suave">
-        <span className="min-w-0 truncate">{correo}</span>
-        <button className="min-h-12 shrink-0 font-semibold text-enlace" onClick={onSalir}>Cerrar sesión</button>
-      </p>
-      <p className="text-sm text-suave">Versión del {__VERSION__}</p>
-
       <div className="fixed inset-x-0 bottom-0 z-10 bg-hoja">
         <div className="mx-auto flex max-w-md gap-2.5 px-5 pt-3 pb-5">
           <label className="flex min-h-14 flex-1 items-center justify-center gap-2.5 rounded-2xl bg-lima font-semibold text-noche focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-enlace active:brightness-95">
@@ -235,14 +196,15 @@ export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, 
 }
 
 export function Categoria({ gastos, mes, id }: { gastos: Gasto[]; mes: string; id: string }) {
-  const c = categoriaPorId(id)
-  const suyos = gastosDelMes(gastos, mes).filter((g) => categoriaPorId(g.categoria).id === c.id)
+  const categorias = useCategorias()
+  const c = categoriaPorId(categorias, id)
+  const suyos = gastosDelMes(gastos, mes).filter((g) => categoriaPorId(categorias, g.categoria).id === c.id)
   return (
     <Pantalla
       cabecera={
         <>
           <div className="flex items-center gap-3">
-            <a href="#/" aria-label="Volver" className={botonRedondo}><ArrowLeft size={22} /></a>
+            <Volver a="#/" />
             <h1 className="text-lg font-semibold">{c.nombre}</h1>
           </div>
           <p className="mt-6 text-5xl font-semibold tracking-tight">{soles(sumar(suyos))}</p>
