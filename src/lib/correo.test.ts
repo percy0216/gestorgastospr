@@ -3,9 +3,10 @@ import codigo from '../../correo/Codigo.gs?raw'
 
 interface Pago { origen: string; monto: number; nota: string; destinatario: string; operacion: string; fecha: string }
 // El script de Google no usa módulos: se evalúa y se toman sus funciones puras.
-const { aTexto, leerPago } = new Function(`${codigo}; return { aTexto, leerPago }`)() as {
+const { aTexto, leerPago, textoRecordatorio } = new Function(`${codigo}; return { aTexto, leerPago, textoRecordatorio }`)() as {
   aTexto: (h: string) => string
   leerPago: (t: string, f: string) => Pago | null
+  textoRecordatorio: (n: number) => { titulo: string }
 }
 const LLEGADA = '2026-12-26T10:00'
 
@@ -36,4 +37,10 @@ test('en dólares pide el monto en soles', () => {
 test('ignora publicidad y dinero recibido', () => {
   expect(leerPago('Aprovecha tu crédito de S/ 5,000.00', LLEGADA)).toBeNull()
   expect(leerPago('Te plinearon S/ 20.00', LLEGADA)).toBeNull()
+})
+
+test('el recordatorio cuenta lo pendiente', () => {
+  expect(textoRecordatorio(0).titulo).toBe('¿Pagaste algo hoy?')
+  expect(textoRecordatorio(1).titulo).toBe('Te queda 1 gasto por confirmar')
+  expect(textoRecordatorio(4).titulo).toBe('Te quedan 4 gastos por confirmar')
 })

@@ -10,7 +10,18 @@ service cloud.firestore {
 
     // Pagos leídos del correo, a la espera de confirmar. Los escribe correo/Codigo.gs con permiso de administrador.
     match /correos/{correo}/pagos/{pago} {
-      allow read, write: if request.auth != null && request.auth.token.email_verified == true
+      allow read, write: if esCorreo(correo);
+    }
+
+    // Teléfonos que pidieron recordatorios.
+    match /correos/{correo}/telefonos/{telefono} {
+      allow read, delete: if esCorreo(correo);
+      allow create, update: if esCorreo(correo) && request.resource.data.keys().hasOnly(['token'])
+        && request.resource.data.token is string && request.resource.data.token.size() <= 1000;
+    }
+
+    function esCorreo(correo) {
+      return request.auth != null && request.auth.token.email_verified == true
         && request.auth.token.email.lower() == correo;
     }
 

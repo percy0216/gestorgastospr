@@ -20,6 +20,25 @@ async function recibir(peticion: Request) {
   return Response.redirect('/#/compartido', 303)
 }
 
+self.addEventListener('push', (e) => {
+  const { titulo, texto } = (e.data?.json() as { data?: Record<string, string> } | undefined)?.data ?? {}
+  e.waitUntil(
+    self.registration.showNotification(titulo ?? 'Mis gastos', {
+      body: texto ?? 'Revisa tus gastos de hoy.',
+      icon: '/icono-192.png',
+      tag: 'recordatorio', // el aviso nuevo reemplaza al anterior, no se acumulan
+      renotify: true,
+    } as NotificationOptions),
+  )
+})
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then((v) => (v[0] ? v[0].focus() : self.clients.openWindow('/'))),
+  )
+})
+
 self.addEventListener('fetch', (e) => {
   if (e.request.method === 'POST' && new URL(e.request.url).pathname === '/compartir') e.respondWith(recibir(e.request))
 })

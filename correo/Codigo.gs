@@ -1,5 +1,6 @@
 /**
  * Mis gastos: lee los avisos de pago de BBVA y BCP en tu Gmail y los deja "por confirmar" en la app.
+ * También envía los recordatorios al teléfono.
  * Corre dentro de tu cuenta de Google. Solo puede leer el correo: no lo envía, borra ni modifica.
  * Instalación: ver correo/LEEME.md.
  */
@@ -8,36 +9,92 @@ var DIAS = 7;
 // Si entras a la app con otra cuenta de Google, escribe aquí ese correo.
 var CORREO_APP = '';
 
-/** Ejecuta esta función una sola vez: deja la revisión automática cada 10 minutos. */
+/** Ejecuta esta función al instalar o al cambiar el código. Activa los recordatorios en la app antes de ejecutarla. */
 function instalar() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'revisar') ScriptApp.deleteTrigger(t);
-  });
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   revisar();
   ScriptApp.newTrigger('revisar').timeBased().everyMinutes(10).create();
-  console.log('Listo: revisaré tu correo cada 10 minutos.');
+  ScriptApp.newTrigger('recordar').timeBased().everyDays(1).atHour(21).nearMinute(0).inTimezone('America/Lima').create();
+  console.log('Listo: revisaré tu correo cada 10 minutos y te recordaré cada noche a las 9.');
+  var enviados = avisar('Recordatorios listos', 'Así te avisaré cuando haya gastos por registrar.');
+  console.log(enviados ? 'Envié un aviso de prueba a ' + enviados + ' teléfono(s).'
+    : 'Ningún teléfono recibió el aviso de prueba. Activa "Recordatorios" en la app y ejecuta instalar otra vez.');
 }
 
 function revisar() {
   var memoria = PropertiesService.getUserProperties();
   var vistos = JSON.parse(memoria.getProperty('vistos') || '[]');
-  var correo = (CORREO_APP || Session.getEffectiveUser().getEmail()).toLowerCase();
   var consulta = 'newer_than:' + DIAS + 'd {from:bbva from:bcp from:viabcp from:notificacionesbcp}';
   var lista = (Gmail.Users.Messages.list('me', { q: consulta, maxResults: 100 }).messages || []);
   var nuevos = 0;
 
-  lista.forEach(function (m) {
-    if (vistos.indexOf(m.id) >= 0) return;
-    var mensaje = Gmail.Users.Messages.get('me', m.id, { format: 'full' });
-    var pago = leerPago(aTexto(cuerpo(mensaje.payload)), fechaDeLima(Number(mensaje.internalDate)));
-    if (pago) {
-      guardar(correo, m.id, pago); // si falla, lanza un error y se reintenta en la próxima vuelta
-      nuevos++;
-    }
-    vistos.unshift(m.id);
-    memoria.setProperty('vistos', JSON.stringify(vistos.slice(0, 300)));
-  });
-  console.log(lista.length + ' correos de BBVA y BCP en ' + DIAS + ' días, ' + nuevos + ' pagos nuevos.');
+  try {
+    lista.forEach(function (m) {
+      if (vistos.indexOf(m.id) >= 0) return;
+      var mensaje = Gmail.Users.Messages.get('me', m.id, { format: 'full' });
+      var pago = leerPago(aTexto(cuerpo(mensaje.payload)), fechaDeLima(Number(mensaje.internalDate)));
+      if (pago) {
+        guardar(m.id, pago); // si falla, lanza un error y se reintenta en la próxima vuelta
+        nuevos++;
+      }
+      vistos.unshift(m.id);
+      memoria.setProperty('vistos', JSON.stringify(vistos.slice(0, 300)));
+    });
+  } finally {
+    console.log(lista.length + ' correos de BBVA y BCP en ' + DIAS + ' días, ' + nuevos + ' pagos nuevos.');
+    if (nuevos) avisar(nuevos === 1 ? 'Tienes un pago nuevo' : 'Tienes ' + nuevos + ' pagos nuevos', 'Toca para ponerle categoría.');
+  }
+}
+
+/** Recordatorio de cada noche. */
+function recordar() {
+  var n = (firestore('get', '/pagos?pageSize=300&mask.fieldPaths=fecha').documents || []).length;
+  var aviso = textoRecordatorio(n);
+  avisar(aviso.titulo, aviso.texto);
+}
+
+/** Envía una notificación a cada teléfono con los recordatorios activos. Devuelve a cuántos llegó. */
+function avisar(titulo, texto) {
+  var enviados = 0;
+  try {
+    (firestore('get', '/telefonos').documents || []).forEach(function (t) {
+      var r = llamar('post', 'https://fcm.googleapis.com/v1/projects/' + PROYECTO + '/messages:send', {
+        message: {
+          token: t.fields.token.stringValue,
+          data: { titulo: titulo, texto: texto },
+          webpush: { headers: { Urgency: 'high', TTL: '43200' } }
+        }
+      });
+      if (r.getResponseCode() === 200) enviados++;
+      // El teléfono desinstaló la app o apagó los avisos.
+      else if (/UNREGISTERED/.test(r.getContentText())) firestore('delete', '/telefonos/' + t.name.split('/').pop());
+      else console.error('El aviso no salió: ' + r.getContentText());
+    });
+  } catch (e) {
+    console.error(e); // un aviso que falla no debe frenar el registro de pagos
+  }
+  return enviados;
+}
+
+function firestore(metodo, ruta, datos) {
+  var correo = (CORREO_APP || Session.getEffectiveUser().getEmail()).toLowerCase();
+  var r = llamar(metodo, 'https://firestore.googleapis.com/v1/projects/' + PROYECTO + '/databases/(default)/documents/correos/' +
+    encodeURIComponent(correo) + ruta, datos);
+  if (r.getResponseCode() !== 200) throw new Error('Firestore respondió ' + r.getResponseCode() + ': ' + r.getContentText());
+  return JSON.parse(r.getContentText());
+}
+
+function llamar(metodo, url, datos) {
+  var opciones = {
+    method: metodo,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': PROYECTO },
+    muteHttpExceptions: true
+  };
+  if (datos) {
+    opciones.contentType = 'application/json';
+    opciones.payload = JSON.stringify(datos);
+  }
+  return UrlFetchApp.fetch(url, opciones);
 }
 
 function fechaDeLima(ms) {
@@ -59,28 +116,27 @@ function cuerpo(parte) {
   return hallado.html || hallado.texto;
 }
 
-function guardar(correo, idMensaje, pago) {
+function guardar(idMensaje, pago) {
   var id = pago.operacion ? pago.origen.toLowerCase() + '_' + pago.operacion : 'correo_' + idMensaje;
-  var url = 'https://firestore.googleapis.com/v1/projects/' + PROYECTO + '/databases/(default)/documents/correos/' +
-    encodeURIComponent(correo) + '/pagos/' + encodeURIComponent(id);
-  var r = UrlFetchApp.fetch(url, {
-    method: 'patch',
-    contentType: 'application/json',
-    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': PROYECTO },
-    payload: JSON.stringify({ fields: {
-      fecha: { stringValue: pago.fecha },
-      monto: { integerValue: String(pago.monto) },
-      destinatario: { stringValue: pago.destinatario },
-      operacion: { stringValue: pago.operacion },
-      origen: { stringValue: pago.origen },
-      nota: { stringValue: pago.nota }
-    } }),
-    muteHttpExceptions: true
-  });
-  if (r.getResponseCode() !== 200) throw new Error('Firestore respondió ' + r.getResponseCode() + ': ' + r.getContentText());
+  firestore('patch', '/pagos/' + encodeURIComponent(id), { fields: {
+    fecha: { stringValue: pago.fecha },
+    monto: { integerValue: String(pago.monto) },
+    destinatario: { stringValue: pago.destinatario },
+    operacion: { stringValue: pago.operacion },
+    origen: { stringValue: pago.origen },
+    nota: { stringValue: pago.nota }
+  } });
 }
 
-// ---- Lectura del texto: funciones puras, probadas en src/lib/correo.test.ts ----
+// ---- Funciones puras, probadas en src/lib/correo.test.ts ----
+
+function textoRecordatorio(porConfirmar) {
+  if (!porConfirmar) return { titulo: '¿Pagaste algo hoy?', texto: 'Anota lo de Yape, Interbank y efectivo. Es un minuto.' };
+  return {
+    titulo: porConfirmar === 1 ? 'Te queda 1 gasto por confirmar' : 'Te quedan ' + porConfirmar + ' gastos por confirmar',
+    texto: 'Ponles categoría y anota lo de Yape, Interbank y efectivo.'
+  };
+}
 
 function aTexto(html) {
   return html

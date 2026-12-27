@@ -6,6 +6,11 @@ import type { Gasto, Pendiente } from './gastos'
 const coleccion = (uid: string) => collection(db, 'usuarios', uid, 'gastos')
 const buzon = (correo: string) => collection(db, 'correos', correo.toLowerCase(), 'pagos')
 
+const telefono = (correo: string, id: string) => doc(db, 'correos', correo.toLowerCase(), 'telefonos', id)
+
+export const guardarTelefono = (correo: string, id: string, token: string) => setDoc(telefono(correo, id), { token })
+export const quitarTelefono = (correo: string, id: string) => deleteDoc(telefono(correo, id))
+
 /** Gastos de la persona, al día en todos sus dispositivos. gastos es null hasta la primera carga. */
 export function useAlmacen(uid: string) {
   const [gastos, setGastos] = useState<Gasto[] | null>(null)

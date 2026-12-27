@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useAlmacen, usePendientes } from './lib/almacen'
+import { SinPermiso, useAvisos } from './lib/avisos'
 import { useBloqueo } from './lib/bloqueo'
 import { tomarCompartido } from './lib/compartido'
 import { salir, useSesion } from './lib/firebase'
@@ -41,21 +42,30 @@ interface Cuenta {
 /** La sesión sigue montada mientras está bloqueada: no se pierde un gasto a medio escribir. */
 function Protegida({ uid, correo, nombre }: Cuenta) {
   const bloqueo = useBloqueo(uid, correo)
+  const avisos = useAvisos(uid, correo)
   const cerrar = () => {
     // Primero la sesión: si fallara, la app debe seguir bloqueada.
-    void salir().then(bloqueo.quitar)
+    // Los avisos se quitan antes, mientras hay permiso para hacerlo; sin conexión no se espera más de 2 s.
+    const quitados = avisos.quitar().catch((e) => console.error(e))
+    void Promise.race([quitados, new Promise((r) => setTimeout(r, 2000))]).then(salir).then(bloqueo.quitar)
   }
   return (
     <>
       {bloqueo.bloqueado && <Bloqueo onAbrir={bloqueo.abrir} onSalir={cerrar} />}
       <div hidden={bloqueo.bloqueado}>
-        <Sesion uid={uid} correo={correo} nombre={nombre} bloqueo={bloqueo} onSalir={cerrar} />
+        <Sesion uid={uid} correo={correo} nombre={nombre} bloqueo={bloqueo} avisos={avisos} onSalir={cerrar} />
       </div>
     </>
   )
 }
 
-function Sesion({ uid, correo, nombre, bloqueo, onSalir }: Cuenta & { bloqueo: ReturnType<typeof useBloqueo>; onSalir: () => void }) {
+interface PropsSesion extends Cuenta {
+  bloqueo: ReturnType<typeof useBloqueo>
+  avisos: ReturnType<typeof useAvisos>
+  onSalir: () => void
+}
+
+function Sesion({ uid, correo, nombre, bloqueo, avisos, onSalir }: PropsSesion) {
   const almacen = useAlmacen(uid)
   const buzon = usePendientes(correo)
   const gastos = almacen.gastos ?? []
@@ -131,7 +141,29 @@ function Sesion({ uid, correo, nombre, bloqueo, onSalir }: Cuenta & { bloqueo: R
   // Lo que ya se registró compartiendo el comprobante no se vuelve a pedir.
   const pendientes = buzon.pendientes.filter((p) => !gastos.some((g) => g.id === p.id))
 
-  function guardar(g: Gasto, texto: string, pendiente?: Pendiente) {
+  // Y se borra del buzón, para que los recordatorios no lo cuenten.
+  const sobrantes = buzon.pendientes.filter((p) => !pendientes.includes(p)).map((p) => p.id).join()
+  useEffect(() => {
+    if (sobrantes) for (const id of sobrantes.split(',')) enviar(buzon.descartar(id))
+  }, [sobrantes])
+
+  async function alternarAvisos() {
+    const activar = !avisos.activo
+    try {
+      await avisos.alternar()
+      setAviso({ texto: activar ? 'Recordatorios activados' : 'Recordatorios desactivados' })
+    } catch (e) {
+      console.error(e)
+      setAviso({
+        texto: e instanceof SinPermiso
+          ? 'Android no dio permiso. Actívalo en los ajustes de notificaciones de la app.'
+          : 'No se pudo cambiar. Revisa tu conexión y prueba otra vez.',
+      })
+    }
+  }
+
+  function guardar(g: Gasto, texto: string) {
+    const pendiente = buzon.pendientes.find((p) => p.id === g.id)
     const previo = gastos.find((x) => x.id === g.id)
     enviar(almacen.guardar(g))
     if (pendiente) enviar(buzon.descartar(pendiente.id))
@@ -202,7 +234,7 @@ function Sesion({ uid, correo, nombre, bloqueo, onSalir }: Cuenta & { bloqueo: R
           boton="Guardar gasto"
           detalle={nota ? `${nota}: escribe cuánto fue en soles` : `Del correo de ${datos.origen}`}
           inicial={{ ...datos, monto: datos.monto || null, categoria: sugerirCategoria(gastos, datos.destinatario) }}
-          onGuardar={(v) => guardar({ ...datos, ...v, id, creado: Date.now() }, 'Gasto guardado', pendiente)}
+          onGuardar={(v) => guardar({ ...datos, ...v, id, creado: Date.now() }, 'Gasto guardado')}
           onEliminar={() => descartar(pendiente)}
           textoEliminar="No es un gasto, descartar"
         />
@@ -223,7 +255,7 @@ function Sesion({ uid, correo, nombre, bloqueo, onSalir }: Cuenta & { bloqueo: R
       )
 
     if (pantalla === 'categoria') return <Categoria gastos={gastos} mes={mes} id={param} />
-    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} correo={correo} onSalir={onSalir} bloqueo={bloqueo} onBloqueo={alternarBloqueo} pendientes={pendientes} nombre={nombre} />
+    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} correo={correo} onSalir={onSalir} bloqueo={bloqueo} onBloqueo={alternarBloqueo} avisos={avisos} onAvisos={alternarAvisos} pendientes={pendientes} nombre={nombre} />
   }
 
   if (almacen.error)

@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, Fingerprint, Mail, Plus, RefreshCw, ScanLine } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Bell, Download, Fingerprint, type LucideIcon, Mail, Plus, RefreshCw, ScanLine } from 'lucide-react'
 import {
   type Gasto, type Pendiente, agruparPorDia, categoriaPorId, dudaDe, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
 } from '../lib/gastos'
@@ -46,6 +46,21 @@ function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
   ))
 }
 
+function Interruptor({ icono: Icono, titulo, detalle, activo, ocupado, onClick }: { icono: LucideIcon; titulo: string; detalle: string; activo: boolean; ocupado?: boolean; onClick: () => void }) {
+  return (
+    <button role="switch" aria-checked={activo} disabled={ocupado} onClick={onClick} className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-relieve px-4 py-3 text-left">
+      <Icono aria-hidden size={22} className="shrink-0 text-enlace" />
+      <span className="flex-1">
+        <span className="block font-semibold">{titulo}</span>
+        <span className="block text-sm text-suave">{detalle}</span>
+      </span>
+      <span aria-hidden className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 ${activo ? 'justify-end bg-enlace' : 'bg-suave/50'}`}>
+        <span className="size-5 rounded-full bg-hoja" />
+      </span>
+    </button>
+  )
+}
+
 function PorConfirmar({ pendientes, gastos, nombre }: { pendientes: Pendiente[]; gastos: Gasto[]; nombre: string }) {
   const orden = [...pendientes].sort((a, b) => b.fecha.localeCompare(a.fecha))
   return (
@@ -83,11 +98,13 @@ interface Props {
   onSalir: () => void
   bloqueo: { disponible: boolean; activo: boolean }
   onBloqueo: () => void
+  avisos: { disponible: boolean; activo: boolean; activando: boolean }
+  onAvisos: () => void
   pendientes: Pendiente[]
   nombre: string
 }
 
-export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, onBloqueo, pendientes, nombre }: Props) {
+export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, onBloqueo, avisos, onAvisos, pendientes, nombre }: Props) {
   const actualizar = useActualizar()
   const instalar = useInstalar()
   const delMes = gastosDelMes(gastos, mes)
@@ -177,23 +194,14 @@ export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, 
           </span>
         </button>
       )}
-      {(bloqueo.disponible || bloqueo.activo) && (
-        <button
-          role="switch"
-          aria-checked={bloqueo.activo}
-          onClick={onBloqueo}
-          className={`${instalar ? 'mt-2.5' : 'mt-8'} flex min-h-16 w-full items-center gap-3 rounded-2xl bg-relieve px-4 py-3 text-left`}
-        >
-          <Fingerprint aria-hidden size={22} className="shrink-0 text-enlace" />
-          <span className="flex-1">
-            <span className="block font-semibold">Bloquear con huella</span>
-            <span className="block text-sm text-suave">La pide al abrir la app en este teléfono.</span>
-          </span>
-          <span aria-hidden className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 ${bloqueo.activo ? 'justify-end bg-enlace' : 'bg-suave/50'}`}>
-            <span className="size-5 rounded-full bg-hoja" />
-          </span>
-        </button>
-      )}
+      <div className={`${instalar ? 'mt-2.5' : 'mt-8'} space-y-2.5`}>
+        {avisos.disponible && (
+          <Interruptor icono={Bell} titulo="Recordatorios" detalle={avisos.activando ? 'Activando, espera un momento…' : 'Al llegar un pago por correo y cada noche a las 9.'} activo={avisos.activo} ocupado={avisos.activando} onClick={onAvisos} />
+        )}
+        {(bloqueo.disponible || bloqueo.activo) && (
+          <Interruptor icono={Fingerprint} titulo="Bloquear con huella" detalle="La pide al abrir la app en este teléfono." activo={bloqueo.activo} onClick={onBloqueo} />
+        )}
+      </div>
       <p className="mt-8 flex items-center justify-between gap-3 text-sm text-suave">
         <span className="min-w-0 truncate">{correo}</span>
         <button className="min-h-12 shrink-0 font-semibold text-enlace" onClick={onSalir}>Cerrar sesión</button>
