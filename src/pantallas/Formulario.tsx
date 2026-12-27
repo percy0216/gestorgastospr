@@ -15,11 +15,12 @@ interface Props {
   inicial: { monto: number | null; fecha: string | null; destinatario: string; categoria: string | null }
   onGuardar: (v: Valores) => void
   onEliminar?: () => void
+  textoEliminar?: string
 }
 
 const campo = 'mt-2 block min-h-14 w-full rounded-2xl border-2 bg-relieve px-4 text-base font-normal text-tinta placeholder:text-suave'
 
-export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, onGuardar, onEliminar }: Props) {
+export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, onGuardar, onEliminar, textoEliminar = 'Eliminar gasto' }: Props) {
   const [monto, setMonto] = useState(inicial.monto === null ? '' : montoEditable(inicial.monto))
   const [fecha, setFecha] = useState(inicial.fecha ?? '')
   const [destinatario, setDestinatario] = useState(inicial.destinatario)
@@ -51,7 +52,7 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
         </button>
       )}
       {onEliminar && (
-        <button type="button" aria-label="Eliminar gasto" onClick={onEliminar} className={botonRedondo}><Trash2 size={20} /></button>
+        <button type="button" aria-label={textoEliminar} onClick={onEliminar} className={botonRedondo}><Trash2 size={20} /></button>
       )}
     </div>
   )

@@ -1,9 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useAlmacen } from './lib/almacen'
+import { useAlmacen, usePendientes } from './lib/almacen'
 import { useBloqueo } from './lib/bloqueo'
 import { tomarCompartido } from './lib/compartido'
 import { salir, useSesion } from './lib/firebase'
-import { type Comprobante, type Gasto, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria } from './lib/gastos'
+import { type Comprobante, type Gasto, type Pendiente, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria } from './lib/gastos'
 import { leerComprobante } from './lib/ocr'
 import { Bloqueo } from './pantallas/Bloqueo'
 import { Cargando, Entrada } from './pantallas/Entrada'
@@ -29,16 +29,17 @@ export function App() {
   const usuario = useSesion()
   if (usuario === undefined) return <Cargando texto="Abriendo…" />
   if (!usuario) return <Entrada />
-  return <Protegida key={usuario.uid} uid={usuario.uid} correo={usuario.email ?? ''} />
+  return <Protegida key={usuario.uid} uid={usuario.uid} correo={usuario.email ?? ''} nombre={usuario.displayName ?? ''} />
 }
 
 interface Cuenta {
   uid: string
   correo: string
+  nombre: string
 }
 
 /** La sesión sigue montada mientras está bloqueada: no se pierde un gasto a medio escribir. */
-function Protegida({ uid, correo }: Cuenta) {
+function Protegida({ uid, correo, nombre }: Cuenta) {
   const bloqueo = useBloqueo(uid, correo)
   const cerrar = () => {
     // Primero la sesión: si fallara, la app debe seguir bloqueada.
@@ -48,14 +49,15 @@ function Protegida({ uid, correo }: Cuenta) {
     <>
       {bloqueo.bloqueado && <Bloqueo onAbrir={bloqueo.abrir} onSalir={cerrar} />}
       <div hidden={bloqueo.bloqueado}>
-        <Sesion uid={uid} correo={correo} bloqueo={bloqueo} onSalir={cerrar} />
+        <Sesion uid={uid} correo={correo} nombre={nombre} bloqueo={bloqueo} onSalir={cerrar} />
       </div>
     </>
   )
 }
 
-function Sesion({ uid, correo, bloqueo, onSalir }: Cuenta & { bloqueo: ReturnType<typeof useBloqueo>; onSalir: () => void }) {
+function Sesion({ uid, correo, nombre, bloqueo, onSalir }: Cuenta & { bloqueo: ReturnType<typeof useBloqueo>; onSalir: () => void }) {
   const almacen = useAlmacen(uid)
+  const buzon = usePendientes(correo)
   const gastos = almacen.gastos ?? []
   const listo = almacen.gastos !== null
   const [pantalla = '', param = ''] = useRuta().split('/')
@@ -126,12 +128,28 @@ function Sesion({ uid, correo, bloqueo, onSalir }: Cuenta & { bloqueo: ReturnTyp
     }
   }
 
-  function guardar(g: Gasto, texto: string) {
+  // Lo que ya se registró compartiendo el comprobante no se vuelve a pedir.
+  const pendientes = buzon.pendientes.filter((p) => !gastos.some((g) => g.id === p.id))
+
+  function guardar(g: Gasto, texto: string, pendiente?: Pendiente) {
     const previo = gastos.find((x) => x.id === g.id)
     enviar(almacen.guardar(g))
+    if (pendiente) enviar(buzon.descartar(pendiente.id))
     setLeido(null)
     setMes(mesDe(g.fecha))
-    setAviso({ texto, deshacer: () => enviar(previo ? almacen.guardar(previo) : almacen.eliminar(g.id)) })
+    setAviso({
+      texto,
+      deshacer: () => {
+        enviar(previo ? almacen.guardar(previo) : almacen.eliminar(g.id))
+        if (pendiente) enviar(buzon.devolver(pendiente))
+      },
+    })
+    irAInicio()
+  }
+
+  function descartar(p: Pendiente) {
+    enviar(buzon.descartar(p.id))
+    setAviso({ texto: 'Pago descartado', deshacer: () => enviar(buzon.devolver(p)) })
     irAInicio()
   }
 
@@ -174,6 +192,23 @@ function Sesion({ uid, correo, bloqueo, onSalir }: Cuenta & { bloqueo: ReturnTyp
       )
     }
 
+    const pendiente = pantalla === 'pago' ? pendientes.find((p) => p.id === param) : undefined
+    if (pendiente) {
+      const { id, nota, ...datos } = pendiente
+      return (
+        <Formulario
+          key={id}
+          titulo="Confirmar pago"
+          boton="Guardar gasto"
+          detalle={nota ? `${nota}: escribe cuánto fue en soles` : `Del correo de ${datos.origen}`}
+          inicial={{ ...datos, monto: datos.monto || null, categoria: sugerirCategoria(gastos, datos.destinatario) }}
+          onGuardar={(v) => guardar({ ...datos, ...v, id, creado: Date.now() }, 'Gasto guardado', pendiente)}
+          onEliminar={() => descartar(pendiente)}
+          textoEliminar="No es un gasto, descartar"
+        />
+      )
+    }
+
     const editado = pantalla === 'editar' ? gastos.find((g) => g.id === param) : undefined
     if (editado)
       return (
@@ -188,7 +223,7 @@ function Sesion({ uid, correo, bloqueo, onSalir }: Cuenta & { bloqueo: ReturnTyp
       )
 
     if (pantalla === 'categoria') return <Categoria gastos={gastos} mes={mes} id={param} />
-    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} correo={correo} onSalir={onSalir} bloqueo={bloqueo} onBloqueo={alternarBloqueo} />
+    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} correo={correo} onSalir={onSalir} bloqueo={bloqueo} onBloqueo={alternarBloqueo} pendientes={pendientes} nombre={nombre} />
   }
 
   if (almacen.error)

@@ -4,7 +4,10 @@ import { CACHE_COMPARTIDO, CLAVE_COMPARTIDO } from './lib/compartido'
 
 declare const self: ServiceWorkerGlobalScope
 
-// Sin skipWaiting: una versión nueva entra al reabrir la app, nunca a mitad de un formulario.
+// Una versión nueva espera a que la app diga cuándo entrar (actualizar.ts), para no cortar un formulario.
+self.addEventListener('message', (e) => {
+  if (e.data === 'activar') void self.skipWaiting()
+})
 cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/__\//] }))

@@ -1,7 +1,8 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, Fingerprint, Plus, ScanLine } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Fingerprint, Mail, Plus, RefreshCw, ScanLine } from 'lucide-react'
 import {
-  type Gasto, agruparPorDia, categoriaPorId, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
+  type Gasto, type Pendiente, agruparPorDia, categoriaPorId, dudaDe, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
 } from '../lib/gastos'
+import { useActualizar } from '../lib/actualizar'
 import { useInstalar } from '../lib/instalar'
 import { IconoCategoria, Pantalla, botonRedondo } from './piezas'
 
@@ -45,6 +46,34 @@ function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
   ))
 }
 
+function PorConfirmar({ pendientes, gastos, nombre }: { pendientes: Pendiente[]; gastos: Gasto[]; nombre: string }) {
+  const orden = [...pendientes].sort((a, b) => b.fecha.localeCompare(a.fecha))
+  return (
+    <section className="mb-9">
+      <h2 className="text-xl font-semibold tracking-tight">Por confirmar</h2>
+      <p className="text-sm text-suave">Llegaron a tu correo. Toca uno para ponerle categoría.</p>
+      <ul className="mt-3 divide-y divide-linea rounded-2xl bg-relieve px-4">
+        {orden.map((p) => {
+          const duda = dudaDe(p, gastos, nombre)
+          return (
+            <li key={p.id}>
+              <a href={`#/pago/${p.id}`} className="flex min-h-18 items-center gap-3 py-3">
+                <Mail aria-hidden size={22} className="shrink-0 text-enlace" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{p.destinatario || `Pago con ${p.origen}`}</span>
+                  <span className="block text-sm text-suave">{nombreDia(p.fecha.slice(0, 10))}, {p.fecha.slice(11)} · {p.origen}</span>
+                  {duda && <span className="block text-sm font-medium text-alerta">{duda}</span>}
+                </span>
+                <span className="font-semibold whitespace-nowrap">{p.monto ? soles(p.monto) : 'Sin monto'}</span>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 interface Props {
   gastos: Gasto[]
   mes: string
@@ -54,9 +83,12 @@ interface Props {
   onSalir: () => void
   bloqueo: { disponible: boolean; activo: boolean }
   onBloqueo: () => void
+  pendientes: Pendiente[]
+  nombre: string
 }
 
-export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, onBloqueo }: Props) {
+export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, onBloqueo, pendientes, nombre }: Props) {
+  const actualizar = useActualizar()
   const instalar = useInstalar()
   const delMes = gastosDelMes(gastos, mes)
   const resumen = resumenPorCategoria(delMes)
@@ -95,6 +127,13 @@ export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, 
         </>
       }
     >
+      {actualizar && (
+        <button onClick={actualizar} className="mb-6 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-relieve px-4 text-left font-semibold text-enlace">
+          <RefreshCw aria-hidden size={20} className="shrink-0" />
+          Hay una versión nueva. Actualizar
+        </button>
+      )}
+      {pendientes.length > 0 && <PorConfirmar pendientes={pendientes} gastos={gastos} nombre={nombre} />}
       {delMes.length === 0 ? (
         <div className="py-6">
           <h2 className="text-2xl font-semibold tracking-tight">Aún no hay gastos este mes</h2>
@@ -159,6 +198,7 @@ export function Inicio({ gastos, mes, setMes, onFoto, correo, onSalir, bloqueo, 
         <span className="min-w-0 truncate">{correo}</span>
         <button className="min-h-12 shrink-0 font-semibold text-enlace" onClick={onSalir}>Cerrar sesión</button>
       </p>
+      <p className="text-sm text-suave">Versión del {__VERSION__}</p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 bg-hoja">
         <div className="mx-auto flex max-w-md gap-2.5 px-5 pt-3 pb-5">

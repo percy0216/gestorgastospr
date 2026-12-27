@@ -23,6 +23,11 @@ export interface Comprobante {
   origen: Origen
 }
 
+/** Pago leído del correo, todavía sin categoría. monto es 0 si vino en otra moneda. */
+export interface Pendiente extends Omit<Gasto, 'categoria' | 'creado'> {
+  nota: string
+}
+
 export const CATEGORIAS = [
   { id: 'comida', nombre: 'Comida', color: '#f0603a' },
   { id: 'transporte', nombre: 'Transporte', color: '#1f9bd8' },
@@ -97,8 +102,8 @@ const normalizar = (s: string) =>
  * Cada banco escribe distinto a la misma persona: "Rosa Qui" en Yape es "Rosa M Quispe T" en Interbank.
  * Coinciden si empiezan por el mismo nombre y las palabras del más corto inician alguna del otro.
  */
-function mismaPersona(a: string, b: string) {
-  const palabras = (s: string) => s.split(/[^\p{L}\d]+/u).filter((p) => p.length > 2)
+export function mismaPersona(a: string, b: string) {
+  const palabras = (s: string) => normalizar(s).split(/[^\p{L}\d]+/u).filter((p) => p.length > 2)
   const [corto, largo] = [palabras(a), palabras(b)].sort((x, y) => x.length - y.length) as [string[], string[]]
   return (
     corto.length > 1 &&
@@ -113,7 +118,7 @@ export function sugerirCategoria(gastos: Gasto[], destinatario: string): string 
   if (!buscado) return null
   const previos = [...gastos].sort((a, b) => b.creado - a.creado)
   const exacto = previos.find((g) => normalizar(g.destinatario) === buscado)
-  return (exacto ?? previos.find((g) => mismaPersona(normalizar(g.destinatario), buscado)))?.categoria ?? null
+  return (exacto ?? previos.find((g) => mismaPersona(g.destinatario, buscado)))?.categoria ?? null
 }
 
 /** Agrupa por día gastos ya ordenados por fecha. */
@@ -124,4 +129,13 @@ export function agruparPorDia(gastos: Gasto[]) {
     dias.set(dia, [...(dias.get(dia) ?? []), g])
   }
   return [...dias].map(([dia, lista]) => ({ dia, lista }))
+}
+
+const minutos = (fecha: string) => new Date(fecha).getTime() / 60_000
+
+/** Aviso para un pago del correo que quizá no haya que registrar. */
+export function dudaDe(p: Pendiente, gastos: Gasto[], nombre: string): string | null {
+  if (nombre && mismaPersona(p.destinatario.replace(/^plin-/i, ''), nombre)) return 'Parece un envío a ti mismo'
+  const repetido = gastos.some((g) => g.monto === p.monto && Math.abs(minutos(g.fecha) - minutos(p.fecha)) <= 5)
+  return repetido ? 'Quizá ya lo registraste' : null
 }

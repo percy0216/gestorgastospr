@@ -140,3 +140,8 @@ test('ante trazos dudosos no lee el monto', () => {
   expect(separarMonto([t(0, 35, 0, 46), t(38, 60, 0, 53), t(70, 90, 0, 46), t(95, 130, 0, 46), t(135, 142, 38, 46), t(150, 185, 0, 46), t(190, 225, 0, 46)]))
     .toMatchObject({ digitos: 4, separadores: 1 })
 })
+
+test('reconoce la constancia de Interbank aunque venga sin título', () => {
+  const r = interpretar(lineas('¡Pago exitoso!\ns/ 28.00\nEnviado a:\nRosa M Quispe T\nFecha y hora:\n24 Jul 2026 05:48 PM\nCódigo de operación:\n12345678'))
+  expect(r).toMatchObject({ origen: 'Interbank', operacion: '12345678' })
+})

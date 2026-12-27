@@ -1,9 +1,10 @@
 import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { db } from './firebase'
-import type { Gasto } from './gastos'
+import type { Gasto, Pendiente } from './gastos'
 
 const coleccion = (uid: string) => collection(db, 'usuarios', uid, 'gastos')
+const buzon = (correo: string) => collection(db, 'correos', correo.toLowerCase(), 'pagos')
 
 /** Gastos de la persona, al día en todos sus dispositivos. gastos es null hasta la primera carga. */
 export function useAlmacen(uid: string) {
@@ -32,4 +33,27 @@ export function useAlmacen(uid: string) {
     [uid],
   )
   return { gastos, error, ...acciones }
+}
+
+/** Pagos que llegaron por correo y esperan confirmación. Si falla, la app sigue funcionando sin ellos. */
+export function usePendientes(correo: string) {
+  const [pendientes, setPendientes] = useState<Pendiente[]>([])
+
+  useEffect(() => {
+    if (!correo) return
+    return onSnapshot(
+      buzon(correo),
+      (s) => setPendientes(s.docs.map((d) => ({ ...(d.data() as Omit<Pendiente, 'id'>), id: d.id }))),
+      (e) => console.error(e),
+    )
+  }, [correo])
+
+  const acciones = useMemo(
+    () => ({
+      devolver: ({ id, ...datos }: Pendiente) => setDoc(doc(buzon(correo), id), datos),
+      descartar: (id: string) => deleteDoc(doc(buzon(correo), id)),
+    }),
+    [correo],
+  )
+  return { pendientes, ...acciones }
 }

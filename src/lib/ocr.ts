@@ -120,8 +120,10 @@ async function leerOperacion(foto: Foto, zona: Zona, lector: Worker) {
 /** Lee la captura de un pago. Devuelve null si no reconoce un comprobante. */
 export async function leerComprobante(archivo: Blob): Promise<Comprobante | null> {
   const [imagen, lectores] = await Promise.all([createImageBitmap(archivo), prepararLector()])
-  const escala = Math.min(1, 1440 / imagen.width)
+  // Las imágenes reenviadas llegan reducidas: ampliarlas mejora mucho la lectura.
+  const escala = Math.min(3, Math.max(1, 1080 / imagen.width), 1440 / imagen.width)
   const foto = lienzo(Math.round(imagen.width * escala), Math.round(imagen.height * escala))
+  foto.ctx.imageSmoothingQuality = 'high'
   foto.ctx.drawImage(imagen, 0, 0, foto.c.width, foto.c.height)
   imagen.close()
 

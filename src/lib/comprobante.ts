@@ -66,7 +66,8 @@ function reconocer(textos: string[]) {
   if (hay(RECIBIDO)) return null
 
   const iExito = buscar(/pago exitoso|pagaste a trav|transferencia exitosa/i)
-  if (hay(/^constancia$/i) && iExito >= 0) return { origen: 'Interbank' as const, iYape, iMonto: iExito }
+  // La constancia que se comparte puede venir sin el título "Constancia", pero sí con sus etiquetas.
+  if (iExito >= 0 && hay(/^c[oó]digo de operaci[oó]n:?$/i)) return { origen: 'Interbank' as const, iYape, iMonto: iExito }
 
   const iImporte = buscar(/^importe (?:enviado|pagado|transferido|total)/i)
   if (iImporte >= 0 && hay(/bbva|env[ií]o a contactos|plin enviado/i)) return { origen: 'BBVA' as const, iYape, iMonto: iImporte }

@@ -4,6 +4,11 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  define: {
+    __VERSION__: JSON.stringify(
+      new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+    ),
+  },
   plugins: [
     react(),
     tailwindcss(),

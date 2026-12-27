@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import {
-  type Gasto, agruparPorDia, gastosDelMes, idComprobante, idGasto, leerMonto, moverMes, resumenPorCategoria, soles, sugerirCategoria,
+  type Gasto, agruparPorDia, dudaDe, gastosDelMes, idComprobante, idGasto, leerMonto, moverMes, resumenPorCategoria, soles, sugerirCategoria,
 } from './gastos'
 
 const gasto = (p: Partial<Gasto>): Gasto => ({
@@ -73,4 +73,13 @@ test('un comprobante sin operación legible tampoco se duplica', () => {
 test('agrupa por día sin perder el orden', () => {
   const g = [gasto({ id: 'a', fecha: '2026-12-02T20:00' }), gasto({ id: 'b', fecha: '2026-12-02T08:00' }), gasto({ id: 'c', fecha: '2026-12-01T08:00' })]
   expect(agruparPorDia(g).map((d) => [d.dia, d.lista.map((x) => x.id)])).toEqual([['2026-12-02', ['a', 'b']], ['2026-12-01', ['c']]])
+})
+
+test('avisa si un pago del correo es a uno mismo o parece repetido', () => {
+  const p = { id: 'p', fecha: '2026-12-22T19:03', monto: 2000, destinatario: 'Rosa M Quispe T', operacion: '1', origen: 'BBVA' as const, nota: '' }
+  expect(dudaDe(p, [], 'ROSA MARIA QUISPE')).toBe('Parece un envío a ti mismo')
+  expect(dudaDe({ ...p, destinatario: 'PLIN-Rosa Maria Quispe' }, [], 'Rosa Quispe')).toBe('Parece un envío a ti mismo')
+  expect(dudaDe(p, [], 'Luis Ramos')).toBeNull()
+  expect(dudaDe(p, [gasto({ monto: 2000, fecha: '2026-12-22T19:05' })], 'Luis Ramos')).toBe('Quizá ya lo registraste')
+  expect(dudaDe(p, [gasto({ monto: 2000, fecha: '2026-12-22T19:30' })], '')).toBeNull()
 })
