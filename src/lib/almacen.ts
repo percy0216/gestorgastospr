@@ -2,6 +2,7 @@ import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firesto
 import { useEffect, useMemo, useState } from 'react'
 import { db } from './firebase'
 import { CATEGORIAS, type Categoria, type Gasto, type Pendiente } from './gastos'
+import { type Reto, olvidarRetoDelTelefono, retoDelTelefono } from './reto'
 
 const coleccion = (uid: string) => collection(db, 'usuarios', uid, 'gastos')
 const buzon = (correo: string) => collection(db, 'correos', correo.toLowerCase(), 'pagos')
@@ -59,6 +60,50 @@ export function useMisCategorias(uid: string) {
     [ajustes],
   )
   return { categorias, guardarCategorias: (lista: Categoria[]) => setDoc(ajustes, { categorias: lista }) }
+}
+
+const docReto = (uid: string) => doc(db, 'usuarios', uid, 'ajustes', 'reto')
+
+/** Sigue el reto de la cuenta. Si en el teléfono quedó uno de la versión anterior, lo sube una vez. */
+export function escucharReto(uid: string, alCambiar: (r: Reto | null) => void) {
+  let subido = false
+  return onSnapshot(
+    docReto(uid),
+    { includeMetadataChanges: true },
+    (d) => {
+      const { fromCache, hasPendingWrites } = d.metadata
+      if (d.exists()) {
+        // La copia del teléfono se borra solo cuando el servidor ya tiene el reto.
+        if (!fromCache && !hasPendingWrites) olvidarRetoDelTelefono(uid)
+        return alCambiar(d.data() as Reto)
+      }
+      const local = retoDelTelefono(uid)
+      alCambiar(local)
+      // Sin conexión no se sabe si la cuenta ya tiene un reto: se espera al servidor para no pisarlo.
+      if (local && !fromCache && !subido) {
+        subido = true
+        setDoc(docReto(uid), local).catch((e) => console.error(e))
+      }
+    },
+    (e) => {
+      console.error(e)
+      alCambiar(retoDelTelefono(uid))
+    },
+  )
+}
+
+/** undefined hasta la primera carga; null si el reto no está activo. */
+export function useReto(uid: string) {
+  const [reto, setReto] = useState<Reto | null | undefined>(undefined)
+  useEffect(() => escucharReto(uid, setReto), [uid])
+  return {
+    reto,
+    cambiarReto(nuevo: Reto | null) {
+      if (nuevo) return setDoc(docReto(uid), nuevo)
+      olvidarRetoDelTelefono(uid)
+      return deleteDoc(docReto(uid))
+    },
+  }
 }
 
 /** Pagos que llegaron por correo y esperan confirmación. Si falla, la app sigue funcionando sin ellos. */

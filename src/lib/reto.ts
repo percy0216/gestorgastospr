@@ -1,5 +1,3 @@
-import { useState } from 'react'
-
 /** Reto de ahorro de 52 semanas: la semana n se ahorra el monto inicial × n. No toca los gastos. */
 export interface Reto {
   /** Monto de la semana 1 por persona, en céntimos. */
@@ -36,9 +34,10 @@ export const alternarSemana = (r: Reto, n: number): Reto => ({
   marcadas: r.marcadas.includes(n) ? r.marcadas.filter((m) => m !== n) : [...r.marcadas, n].sort((a, b) => a - b),
 })
 
+// La primera versión guardaba el reto solo en el teléfono. almacen.ts lo pasa a la cuenta y borra esta copia.
 const clave = (uid: string) => `reto.v1.${uid}`
 
-function leer(uid: string): Reto | null {
+export function retoDelTelefono(uid: string): Reto | null {
   try {
     return JSON.parse(localStorage.getItem(clave(uid)) ?? 'null') as Reto | null
   } catch {
@@ -46,15 +45,4 @@ function leer(uid: string): Reto | null {
   }
 }
 
-/** Se guarda solo en este teléfono. null si el reto no está activo. */
-export function useReto(uid: string) {
-  const [reto, setReto] = useState(() => leer(uid))
-  return {
-    reto,
-    cambiarReto(nuevo: Reto | null) {
-      if (nuevo) localStorage.setItem(clave(uid), JSON.stringify(nuevo))
-      else localStorage.removeItem(clave(uid))
-      setReto(nuevo)
-    },
-  }
-}
+export const olvidarRetoDelTelefono = (uid: string) => localStorage.removeItem(clave(uid))

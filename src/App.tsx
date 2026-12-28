@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useAlmacen, useMisCategorias, usePendientes } from './lib/almacen'
+import { useAlmacen, useMisCategorias, usePendientes, useReto } from './lib/almacen'
 import { SinPermiso, useAvisos } from './lib/avisos'
 import { useBloqueo } from './lib/bloqueo'
 import { Categorias } from './lib/categorias'
@@ -9,7 +9,7 @@ import { salir, useSesion } from './lib/firebase'
 import {
   CATEGORIAS, type Categoria as TipoCategoria, type Comprobante, type Gasto, type Pendiente, categoriaPorId, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria,
 } from './lib/gastos'
-import { alternarSemana, useReto } from './lib/reto'
+import { type Reto, alternarSemana } from './lib/reto'
 import { leerComprobante } from './lib/ocr'
 import { Bloqueo } from './pantallas/Bloqueo'
 import { EditarCategoria, ListaCategorias } from './pantallas/Categorias'
@@ -79,9 +79,10 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
   const buzon = usePendientes(correo)
   const { categorias: misCategorias, guardarCategorias } = useMisCategorias(uid)
   const categorias = misCategorias ?? CATEGORIAS
-  const { reto, cambiarReto } = useReto(uid)
+  const { reto: miReto, cambiarReto: guardarReto } = useReto(uid)
+  const reto = miReto ?? null
   const gastos = almacen.gastos ?? []
-  const listo = almacen.gastos !== null && misCategorias !== null
+  const listo = almacen.gastos !== null && misCategorias !== null && miReto !== undefined
   const [pantalla = '', param = ''] = useRuta().split('/')
   const [mes, setMes] = useState(() => mesDe(fechaLocal()))
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -121,6 +122,8 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
       console.error(e)
       setAviso({ texto: 'No se pudo guardar el último cambio.' })
     })
+
+  const cambiarReto = (r: Reto | null) => enviar(guardarReto(r))
 
   async function leerFoto(archivo: Blob) {
     setLeyendo(true)

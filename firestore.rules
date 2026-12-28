@@ -15,6 +15,20 @@ service cloud.firestore {
         && request.resource.data.categorias.size() > 0 && request.resource.data.categorias.size() <= 30;
     }
 
+    match /usuarios/{uid}/ajustes/reto {
+      allow read, delete: if esDuenio(uid);
+      allow create, update: if esDuenio(uid) && retoValido(request.resource.data);
+    }
+
+    function retoValido(r) {
+      let campos = ['inicial', 'inicio', 'pareja', 'marcadas'];
+      return r.keys().hasOnly(campos) && r.keys().hasAll(campos)
+        && r.inicial is int && r.inicial > 0 && r.inicial < 1000000000
+        && r.inicio is string && r.inicio.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && r.pareja is bool
+        && r.marcadas is list && r.marcadas.size() <= 52;
+    }
+
     // Pagos leídos del correo, a la espera de confirmar. Los escribe correo/Codigo.gs con permiso de administrador.
     match /correos/{correo}/pagos/{pago} {
       allow read, write: if esCorreo(correo);
