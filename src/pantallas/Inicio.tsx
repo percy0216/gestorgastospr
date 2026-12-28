@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight, Mail, PiggyBank, Plus, RefreshCw, ScanLine } from 'lucide-react'
+import { BellRing, ChevronLeft, ChevronRight, Mail, PiggyBank, Plus, RefreshCw, ScanLine } from 'lucide-react'
 import {
-  type Gasto, type Pendiente, agruparPorDia, categoriaPorId, dudaDe, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
+  type Gasto, type Pendiente, agruparPorDia, categoriaPorId, dudaDe, esAviso, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
 } from '../lib/gastos'
 import { useActualizar } from '../lib/actualizar'
 import { useCategorias } from '../lib/categorias'
@@ -53,14 +53,14 @@ function PorConfirmar({ pendientes, gastos, nombre }: { pendientes: Pendiente[];
   return (
     <section className="mb-9">
       <h2 className="text-xl font-semibold tracking-tight">Por confirmar</h2>
-      <p className="text-sm text-suave">Llegaron a tu correo. Toca uno para ponerle categoría.</p>
+      <p className="text-sm text-suave">Detectados en tu correo o en tus avisos. Toca uno para ponerle categoría.</p>
       <ul className="mt-3 divide-y divide-linea rounded-2xl bg-relieve px-4">
         {orden.map((p) => {
           const duda = dudaDe(p, gastos, nombre)
           return (
             <li key={p.id}>
               <a href={`#/pago/${p.id}`} className="flex min-h-18 items-center gap-3 py-3">
-                <Mail aria-hidden size={22} className="shrink-0 text-enlace" />
+                {esAviso(p.id) ? <BellRing aria-hidden size={22} className="shrink-0 text-enlace" /> : <Mail aria-hidden size={22} className="shrink-0 text-enlace" />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{p.destinatario || `Pago con ${p.origen}`}</span>
                   <span className="block text-sm text-suave">{nombreDia(p.fecha.slice(0, 10))}, {p.fecha.slice(11)} · {p.origen}</span>

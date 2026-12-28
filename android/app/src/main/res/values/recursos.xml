@@ -1,0 +1,10 @@
+<resources>
+    <string name="nombre">Mis gastos Avisos</string>
+    <color name="marca">#2B36D9</color>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#A5ADFF</item>
+        <item name="android:windowBackground">#12131F</item>
+        <item name="android:statusBarColor">#12131F</item>
+        <item name="android:navigationBarColor">#12131F</item>
+    </style>
+</resources>

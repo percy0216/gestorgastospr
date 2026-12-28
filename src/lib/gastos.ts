@@ -152,3 +152,39 @@ export function dudaDe(p: Pendiente, gastos: Gasto[], nombre: string): string | 
   const repetido = gastos.some((g) => g.monto === p.monto && Math.abs(minutos(g.fecha) - minutos(p.fecha)) <= 5)
   return repetido ? 'Quizá ya lo registraste' : null
 }
+
+/** Pago detectado por la app de Android: llega al instante, pero sin número de operación. */
+export const esAviso = (id: string) => id.startsWith('aviso_')
+
+/**
+ * Un mismo pago puede llegar por aviso y por correo. Se queda el del correo, que trae el número de operación.
+ * Si el aviso ya se confirmó, el gasto toma la operación del correo y no se vuelve a preguntar.
+ */
+export function conciliar(pendientes: Pendiente[], gastos: Gasto[]) {
+  const mismoPago = (a: Pendiente | Gasto, b: Pendiente) =>
+    a.origen === b.origen && a.monto === b.monto && Math.abs(minutos(a.fecha) - minutos(b.fecha)) <= 5
+  const nuevos = pendientes.filter((p) => !gastos.some((g) => g.id === p.id))
+  const avisos = nuevos.filter((p) => esAviso(p.id))
+  const confirmados = gastos.filter((g) => esAviso(g.id) && !g.operacion)
+  const completar: Gasto[] = []
+  /** Correos sin nombre que lo toman del aviso: hay que guardarlos antes de borrar el aviso. */
+  const nombrados: Pendiente[] = []
+  const visibles: Pendiente[] = []
+
+  for (const p of nuevos.filter((x) => !esAviso(x.id))) {
+    // Cada aviso corresponde a un solo correo: dos pagos iguales seguidos siguen siendo dos.
+    const i = confirmados.findIndex((g) => mismoPago(g, p))
+    if (i >= 0) {
+      completar.push({ ...confirmados.splice(i, 1)[0]!, operacion: (p.operacion || p.id).slice(0, 40) })
+      continue
+    }
+    const j = avisos.findIndex((a) => mismoPago(a, p))
+    const aviso = j >= 0 ? avisos.splice(j, 1)[0] : undefined
+    const nombrado = aviso?.destinatario && !p.destinatario ? { ...p, destinatario: aviso.destinatario } : p
+    if (nombrado !== p) nombrados.push(nombrado)
+    visibles.push(nombrado)
+  }
+  visibles.push(...avisos)
+  const sobran = pendientes.filter((p) => !visibles.some((v) => v.id === p.id)).map((p) => p.id)
+  return { visibles, sobran, completar, nombrados }
+}

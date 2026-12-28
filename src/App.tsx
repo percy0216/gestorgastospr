@@ -7,7 +7,7 @@ import { tomarCompartido } from './lib/compartido'
 import { aCsv, descargar } from './lib/csv'
 import { salir, useSesion } from './lib/firebase'
 import {
-  CATEGORIAS, type Categoria as TipoCategoria, type Comprobante, type Gasto, type Pendiente, categoriaPorId, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria,
+  CATEGORIAS, type Categoria as TipoCategoria, type Comprobante, type Gasto, type Pendiente, categoriaPorId, conciliar, esAviso, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria,
 } from './lib/gastos'
 import { type Reto, alternarSemana } from './lib/reto'
 import { leerComprobante } from './lib/ocr'
@@ -154,12 +154,15 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
   }
 
   // Lo que ya se registró compartiendo el comprobante no se vuelve a pedir.
-  const pendientes = buzon.pendientes.filter((p) => !gastos.some((g) => g.id === p.id))
+  const { visibles: pendientes, sobran, completar, nombrados } = conciliar(buzon.pendientes, gastos)
 
   // Y se borra del buzón, para que los recordatorios no lo cuenten.
-  const sobrantes = buzon.pendientes.filter((p) => !pendientes.includes(p)).map((p) => p.id).join()
+  const sobrantes = listo ? sobran.join() : ''
   useEffect(() => {
-    if (sobrantes) for (const id of sobrantes.split(',')) enviar(buzon.descartar(id))
+    if (!sobrantes) return
+    for (const g of completar) enviar(almacen.guardar(g))
+    for (const p of nombrados) enviar(buzon.devolver(p))
+    for (const id of sobrantes.split(',')) enviar(buzon.descartar(id))
   }, [sobrantes])
 
   async function alternarAvisos() {
@@ -259,7 +262,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
           key={id}
           titulo="Confirmar pago"
           boton="Guardar gasto"
-          detalle={nota ? `${nota}: escribe cuánto fue en soles` : `Del correo de ${datos.origen}`}
+          detalle={nota ? `${nota}: escribe cuánto fue en soles` : `${esAviso(id) ? 'Del aviso' : 'Del correo'} de ${datos.origen}`}
           inicial={{ ...datos, monto: datos.monto || null, categoria: sugerir(datos.destinatario) }}
           onGuardar={(v) => guardar({ ...datos, ...v, id, creado: Date.now() }, 'Gasto guardado')}
           onEliminar={() => descartar(pendiente)}

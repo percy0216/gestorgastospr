@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import {
-  CATEGORIAS, type Gasto, agruparPorDia, dudaDe, gastosDelMes, idComprobante, idGasto, leerMonto, moverMes, resumenPorCategoria, soles, sugerirCategoria,
+  CATEGORIAS, type Gasto, agruparPorDia, conciliar, dudaDe, gastosDelMes, idComprobante, idGasto, leerMonto, moverMes, resumenPorCategoria, soles, sugerirCategoria,
 } from './gastos'
 
 const gasto = (p: Partial<Gasto>): Gasto => ({
@@ -82,4 +82,24 @@ test('avisa si un pago del correo es a uno mismo o parece repetido', () => {
   expect(dudaDe(p, [], 'Luis Ramos')).toBeNull()
   expect(dudaDe(p, [gasto({ monto: 2000, fecha: '2026-12-22T19:05' })], 'Luis Ramos')).toBe('Quizá ya lo registraste')
   expect(dudaDe(p, [gasto({ monto: 2000, fecha: '2026-12-22T19:30' })], '')).toBeNull()
+})
+
+test('un pago que llega por aviso y por correo cuenta una sola vez', () => {
+  const correo = { id: 'bbva_A1', fecha: '2026-12-28T10:11', monto: 100, destinatario: '', operacion: 'A1', origen: 'BBVA' as const, nota: '' }
+  const aviso = { ...correo, id: 'aviso_1', fecha: '2026-12-28T10:10', destinatario: 'Rosa M Quispe T', operacion: '' }
+  const ids = (r: ReturnType<typeof conciliar>) => r.visibles.map((p) => p.id)
+
+  const juntos = conciliar([aviso, correo], [])
+  expect(juntos.visibles).toEqual([{ ...correo, destinatario: 'Rosa M Quispe T' }])
+  expect(juntos.sobran).toEqual(['aviso_1'])
+  expect(juntos.nombrados).toEqual(juntos.visibles)
+
+  const hecho = gasto({ ...aviso, id: 'aviso_1' })
+  const tarde = conciliar([correo], [hecho])
+  expect(tarde).toEqual({ visibles: [], sobran: ['bbva_A1'], completar: [{ ...hecho, operacion: 'A1' }], nombrados: [] })
+  // Con la operación ya puesta, otro pago igual no se confunde con este.
+  expect(ids(conciliar([{ ...correo, id: 'bbva_B2', operacion: 'B2' }], [{ ...hecho, operacion: 'A1' }]))).toEqual(['bbva_B2'])
+
+  expect(ids(conciliar([aviso, { ...aviso, id: 'aviso_2' }, correo], []))).toEqual(['bbva_A1', 'aviso_2'])
+  expect(ids(conciliar([aviso, { ...correo, fecha: '2026-12-28T10:30' }], []))).toEqual(['bbva_A1', 'aviso_1'])
 })
