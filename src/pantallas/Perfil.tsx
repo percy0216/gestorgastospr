@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Clock, Download, Fingerprint, type LucideIcon, Smartphone, Tags } from 'lucide-react'
+import { Bell, ChevronRight, Clock, Download, Fingerprint, type LucideIcon, PiggyBank, Smartphone, Tags } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { useAvisos } from '../lib/avisos'
 import { useCategorias } from '../lib/categorias'
@@ -56,6 +56,7 @@ interface Props {
   correo: string
   foto: string
   cuantosGastos: number
+  conReto: boolean
   bloqueo: { disponible: boolean; activo: boolean }
   onBloqueo: () => void
   avisos: ReturnType<typeof useAvisos>
@@ -64,7 +65,7 @@ interface Props {
   onSalir: () => void
 }
 
-export function Perfil({ nombre, correo, foto, cuantosGastos, bloqueo, onBloqueo, avisos, onAvisos, onDescargar, onSalir }: Props) {
+export function Perfil({ nombre, correo, foto, cuantosGastos, conReto, bloqueo, onBloqueo, avisos, onAvisos, onDescargar, onSalir }: Props) {
   const instalar = useInstalar()
   const categorias = useCategorias()
   const conHuella = bloqueo.disponible || bloqueo.activo
@@ -95,6 +96,13 @@ export function Perfil({ nombre, correo, foto, cuantosGastos, bloqueo, onBloqueo
         <button onClick={onDescargar} disabled={!cuantosGastos} className={`${fila} disabled:opacity-60`}>
           <Texto icono={Download} titulo="Descargar mis gastos" detalle={cuantosGastos ? 'Todos, en un archivo para Excel.' : 'Todavía no hay gastos.'} />
         </button>
+      </Grupo>
+
+      <Grupo titulo="Ahorro">
+        <a href="#/reto" className={fila}>
+          <Texto icono={PiggyBank} titulo="Reto de 52 semanas" detalle={conReto ? 'Activo. Mira tu avance.' : 'Ahorra un poco más cada semana.'} />
+          <ChevronRight aria-hidden size={20} className="shrink-0 text-suave" />
+        </a>
       </Grupo>
 
       {(avisos.disponible || conHuella) && (

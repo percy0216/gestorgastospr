@@ -9,6 +9,7 @@ import { salir, useSesion } from './lib/firebase'
 import {
   CATEGORIAS, type Categoria as TipoCategoria, type Comprobante, type Gasto, type Pendiente, categoriaPorId, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria,
 } from './lib/gastos'
+import { alternarSemana, useReto } from './lib/reto'
 import { leerComprobante } from './lib/ocr'
 import { Bloqueo } from './pantallas/Bloqueo'
 import { EditarCategoria, ListaCategorias } from './pantallas/Categorias'
@@ -16,6 +17,7 @@ import { Cargando, Entrada } from './pantallas/Entrada'
 import { Formulario } from './pantallas/Formulario'
 import { Categoria, Inicio } from './pantallas/Inicio'
 import { Perfil } from './pantallas/Perfil'
+import { AjustesReto, PantallaReto } from './pantallas/Reto'
 
 interface Aviso {
   texto: string
@@ -77,6 +79,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
   const buzon = usePendientes(correo)
   const { categorias: misCategorias, guardarCategorias } = useMisCategorias(uid)
   const categorias = misCategorias ?? CATEGORIAS
+  const { reto, cambiarReto } = useReto(uid)
   const gastos = almacen.gastos ?? []
   const listo = almacen.gastos !== null && misCategorias !== null
   const [pantalla = '', param = ''] = useRuta().split('/')
@@ -275,6 +278,24 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
         />
       )
 
+    if (pantalla === 'reto' && reto && param !== 'ajustes')
+      return <PantallaReto reto={reto} onSemana={(n) => cambiarReto(alternarSemana(reto, n))} />
+    if (pantalla === 'reto')
+      return (
+        <AjustesReto
+          reto={reto}
+          onGuardar={(r) => {
+            cambiarReto(r)
+            location.replace('#/reto')
+          }}
+          onQuitar={() => {
+            cambiarReto(null)
+            setAviso({ texto: 'Reto quitado', deshacer: () => cambiarReto(reto) })
+            location.replace('#/perfil')
+          }}
+        />
+      )
+
     if (pantalla === 'perfil')
       return (
         <Perfil
@@ -282,6 +303,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
           correo={correo}
           foto={fotoCuenta}
           cuantosGastos={gastos.length}
+          conReto={reto !== null}
           bloqueo={bloqueo}
           onBloqueo={alternarBloqueo}
           avisos={avisos}
@@ -309,7 +331,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
     if (pantalla === 'categorias') return <ListaCategorias />
 
     if (pantalla === 'categoria') return <Categoria gastos={gastos} mes={mes} id={param} />
-    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} pendientes={pendientes} nombre={nombre || correo} foto={fotoCuenta} />
+    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} pendientes={pendientes} nombre={nombre || correo} foto={fotoCuenta} reto={reto} />
   }
 
   if (almacen.error)

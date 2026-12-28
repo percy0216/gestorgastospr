@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, Mail, Plus, RefreshCw, ScanLine } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Mail, PiggyBank, Plus, RefreshCw, ScanLine } from 'lucide-react'
 import {
   type Gasto, type Pendiente, agruparPorDia, categoriaPorId, dudaDe, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
 } from '../lib/gastos'
 import { useActualizar } from '../lib/actualizar'
 import { useCategorias } from '../lib/categorias'
+import { type Reto, ahorrado, montoSemana, semanaActual } from '../lib/reto'
 import { Avatar, IconoCategoria, Pantalla, Volver, botonRedondo } from './piezas'
 
 const nombreMes = (mes: string) =>
@@ -83,9 +84,26 @@ interface Props {
   pendientes: Pendiente[]
   nombre: string
   foto: string
+  reto: Reto | null
 }
 
-export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto }: Props) {
+function TarjetaReto({ reto }: { reto: Reto }) {
+  const n = semanaActual(reto.inicio, fechaLocal())
+  const estado =
+    n === 0 ? 'Aún no empieza' : n > 52 ? 'Reto terminado' : reto.marcadas.includes(n) ? `Semana ${n} ahorrada` : `Esta semana te toca ${soles(montoSemana(reto, n))}`
+  return (
+    <a href="#/reto" className="mt-9 flex min-h-16 items-center gap-3 rounded-2xl bg-relieve px-4 py-3">
+      <PiggyBank aria-hidden size={22} className="shrink-0 text-enlace" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">Reto de ahorro</span>
+        <span className="block text-sm text-suave">{estado}</span>
+      </span>
+      <span className="font-semibold whitespace-nowrap">{soles(ahorrado(reto))}</span>
+    </a>
+  )
+}
+
+export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, reto }: Props) {
   const actualizar = useActualizar()
   const categorias = useCategorias()
   const delMes = gastosDelMes(gastos, mes)
@@ -168,6 +186,8 @@ export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto }
           <ListaPorDia gastos={delMes} />
         </>
       )}
+
+      {reto && <TarjetaReto reto={reto} />}
 
       <div className="fixed inset-x-0 bottom-0 z-10 bg-hoja">
         <div className="mx-auto flex max-w-md gap-2.5 px-5 pt-3 pb-5">
