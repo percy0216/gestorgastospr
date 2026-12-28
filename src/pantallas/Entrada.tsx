@@ -1,6 +1,7 @@
 import { LoaderCircle, ScanLine } from 'lucide-react'
 import { useState } from 'react'
 import { entrar } from '../lib/firebase'
+import { esApp } from '../lib/nativo'
 
 export function Cargando({ texto }: { texto: string }) {
   return (
@@ -27,7 +28,9 @@ export function Entrada() {
         setError(
           codigo === 'auth/network-request-failed'
             ? 'No hay conexión. Revisa tu internet y prueba otra vez.'
-            : 'No se pudo entrar. Permite las ventanas emergentes y prueba otra vez.',
+            : esApp
+              ? 'No se pudo entrar. Revisa tu conexión y prueba otra vez.'
+              : 'No se pudo entrar. Permite las ventanas emergentes y prueba otra vez.',
         )
       }
     } finally {

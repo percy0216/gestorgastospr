@@ -1,8 +1,9 @@
-import { Bell, ChevronRight, Clock, Download, Fingerprint, type LucideIcon, PiggyBank, Smartphone, Tags } from 'lucide-react'
+import { Bell, BellRing, ChevronRight, Clock, Download, Fingerprint, type LucideIcon, PiggyBank, Smartphone, Tags } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { useAvisos } from '../lib/avisos'
 import { useCategorias } from '../lib/categorias'
 import { useInstalar } from '../lib/instalar'
+import { type EstadoBancos, esApp } from '../lib/nativo'
 import { Avatar, Pantalla, Volver } from './piezas'
 
 const fila = 'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left'
@@ -60,12 +61,14 @@ interface Props {
   bloqueo: { disponible: boolean; activo: boolean }
   onBloqueo: () => void
   avisos: ReturnType<typeof useAvisos>
+  /** Solo en la app de Android. */
+  bancos: EstadoBancos | null
   onAvisos: () => void
   onDescargar: () => void
   onSalir: () => void
 }
 
-export function Perfil({ nombre, correo, foto, cuantosGastos, conReto, bloqueo, onBloqueo, avisos, onAvisos, onDescargar, onSalir }: Props) {
+export function Perfil({ nombre, correo, foto, cuantosGastos, conReto, bloqueo, onBloqueo, avisos, onAvisos, bancos, onDescargar, onSalir }: Props) {
   const instalar = useInstalar()
   const categorias = useCategorias()
   const conHuella = bloqueo.disponible || bloqueo.activo
@@ -107,11 +110,17 @@ export function Perfil({ nombre, correo, foto, cuantosGastos, conReto, bloqueo, 
 
       {(avisos.disponible || conHuella) && (
         <Grupo titulo="En este teléfono">
+          {bancos && (
+            <a href="#/avisos" className={fila}>
+              <Texto icono={BellRing} titulo="Avisos de tus bancos" detalle={bancos.permiso ? 'Detecta tus pagos al instante.' : 'Falta activarlo.'} />
+              <ChevronRight aria-hidden size={20} className="shrink-0 text-suave" />
+            </a>
+          )}
           {avisos.disponible && (
             <Interruptor
               icono={Bell}
               titulo="Recordatorios"
-              detalle={avisos.activando ? 'Activando, espera un momento…' : 'Al llegar un pago por correo y una vez al día.'}
+              detalle={avisos.activando ? 'Activando, espera un momento…' : esApp ? 'Una vez al día, a la hora que elijas.' : 'Al llegar un pago por correo y una vez al día.'}
               activo={avisos.activo}
               ocupado={avisos.activando}
               onClick={onAvisos}

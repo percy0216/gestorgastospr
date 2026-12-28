@@ -3,7 +3,9 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({
+/** "vite build --mode app" deja las pantallas dentro de la app de Android, que no usa service worker. */
+export default defineConfig(({ mode }) => ({
+  build: mode === 'app' ? { outDir: 'android/app/src/main/assets/web', emptyOutDir: true } : {},
   define: {
     __VERSION__: JSON.stringify(
       new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
@@ -12,7 +14,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
+    mode !== 'app' && VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
@@ -47,4 +49,4 @@ export default defineConfig({
       },
     }),
   ],
-})
+}))

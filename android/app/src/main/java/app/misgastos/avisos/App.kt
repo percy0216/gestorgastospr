@@ -12,6 +12,6 @@ class App : Application() {
             this,
             FirebaseOptions.Builder().setProjectId("mis-gastos-percy").setApplicationId(ID_APP).setApiKey(CLAVE_API).build(),
         )
-        Avisador.crearCanal(this)
+        Avisador.crearCanales(this)
     }
 }

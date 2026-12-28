@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { guardarTelefono, quitarTelefono } from './almacen'
 import { obtenerToken, olvidarToken } from './firebase'
+import { esApp, pedir } from './nativo'
 
 // Los avisos los envía correo/Codigo.gs a los teléfonos anotados aquí. El service worker los muestra (sw.ts).
 const CLAVE = 'avisos.v1'
@@ -26,7 +27,7 @@ function leerConfig(uid: string): Config | null {
 
 export class SinPermiso extends Error {}
 
-export function useAvisos(uid: string, correo: string) {
+function useAvisosWeb(uid: string, correo: string) {
   const [config, setConfig] = useState(() => leerConfig(uid))
   // La primera vez puede tardar bastante en registrarse el teléfono.
   const [activando, setActivando] = useState(false)
@@ -72,3 +73,41 @@ export function useAvisos(uid: string, correo: string) {
     },
   }
 }
+
+/** En la app, el recordatorio diario lo programa Android y no necesita internet. */
+function useAvisosApp(uid: string): ReturnType<typeof useAvisosWeb> {
+  const [config, setConfig] = useState(() => leerConfig(uid))
+  const hora = config?.hora ?? HORA_INICIAL
+
+  /** hora null lo apaga. Devuelve false si Android no deja mostrar notificaciones. */
+  const programar = (h: number | null) => pedir<boolean>('recordatorio', { hora: h })
+  function anotar(nueva: Config) {
+    localStorage.setItem(CLAVE, JSON.stringify(nueva))
+    setConfig(nueva)
+  }
+  async function quitar() {
+    localStorage.removeItem(CLAVE)
+    setConfig(null)
+    await programar(null)
+  }
+
+  return {
+    disponible: true,
+    activo: config !== null,
+    activando: false,
+    hora,
+    cambiarHora(h) {
+      if (!config) return
+      anotar({ ...config, hora: h })
+      void programar(h)
+    },
+    quitar,
+    async alternar() {
+      if (config) return quitar()
+      if (!(await programar(hora))) throw new SinPermiso()
+      anotar({ uid, id: 'android', hora })
+    },
+  }
+}
+
+export const useAvisos = esApp ? useAvisosApp : useAvisosWeb

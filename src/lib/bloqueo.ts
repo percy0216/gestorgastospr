@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { esApp, pedir } from './nativo'
 
 // La huella la comprueba el propio teléfono (WebAuthn). Protege la pantalla de este dispositivo;
 // los datos en la nube los protegen la sesión y firestore.rules.
@@ -24,6 +25,10 @@ function leerConfig(uid: string): Config | null {
 }
 
 async function registrar(uid: string, correo: string): Promise<Config> {
+  if (esApp) {
+    await pedir('huella')
+    return { uid, credencial: 'android' }
+  }
   const c = (await navigator.credentials.create({
     publicKey: {
       challenge: azar(),
@@ -39,6 +44,7 @@ async function registrar(uid: string, correo: string): Promise<Config> {
 }
 
 async function verificar(config: Config) {
+  if (esApp) return pedir('huella')
   const c = (await navigator.credentials.get({
     publicKey: {
       challenge: azar(),
@@ -58,7 +64,8 @@ export function useBloqueo(uid: string, correo: string) {
   const [disponible, setDisponible] = useState(false)
 
   useEffect(() => {
-    if ('PublicKeyCredential' in window)
+    if (esApp) void pedir<boolean>('huellaDisponible').then(setDisponible, () => {})
+    else if ('PublicKeyCredential' in window)
       void PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(setDisponible, () => {})
   }, [])
 

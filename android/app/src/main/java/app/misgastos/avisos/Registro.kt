@@ -8,7 +8,10 @@ data class Entrada(
     val id: String, val origen: String, val fecha: String, val tipo: Tipo, val monto: Long, val persona: String,
     /** Solo de los avisos que no se entendieron, para poder enseñarle a la app. */
     val texto: String, val enviado: Boolean,
-)
+) {
+    fun aJson(): JSONObject = JSONObject().put("id", id).put("origen", origen).put("fecha", fecha).put("tipo", tipo.name)
+        .put("monto", monto).put("persona", persona).put("texto", texto).put("enviado", enviado)
+}
 
 /** Lo detectado, guardado solo en este teléfono: sirve para comparar con lo que de verdad pagaste. */
 class Registro(contexto: Context) {
@@ -35,10 +38,7 @@ class Registro(contexto: Context) {
 
     private fun guardar(l: List<Entrada>) {
         val a = JSONArray()
-        for (e in l) a.put(
-            JSONObject().put("id", e.id).put("origen", e.origen).put("fecha", e.fecha).put("tipo", e.tipo.name)
-                .put("monto", e.monto).put("persona", e.persona).put("texto", e.texto).put("enviado", e.enviado),
-        )
+        for (e in l) a.put(e.aJson())
         prefs.edit().putString("entradas", a.toString()).commit()
     }
 

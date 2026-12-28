@@ -1,7 +1,10 @@
 import { initializeApp } from 'firebase/app'
-import { type User, GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth'
+import {
+  type User, GoogleAuthProvider, getAuth, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut,
+} from 'firebase/auth'
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
+import { esApp, pedir } from './nativo'
 
 // Estos valores identifican el proyecto y son públicos por diseño: van en toda app web de Firebase.
 // Lo que protege los datos son el inicio de sesión y firestore.rules.
@@ -13,7 +16,8 @@ const app = initializeApp({
   messagingSenderId: '995045263792',
 })
 
-const auth = getAuth(app)
+// En la app no hay ventanas emergentes: la cuenta la elige Android.
+const auth = esApp ? initializeAuth(app, { persistence: indexedDBLocalPersistence }) : getAuth(app)
 auth.languageCode = 'es'
 
 /** Guarda una copia en el teléfono: la app abre y registra gastos sin conexión. */
@@ -21,8 +25,15 @@ export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 })
 
-export const entrar = () => signInWithPopup(auth, new GoogleAuthProvider())
-export const salir = () => signOut(auth)
+export async function entrar() {
+  if (esApp) await signInWithCredential(auth, GoogleAuthProvider.credential(await pedir<string>('entrar')))
+  else await signInWithPopup(auth, new GoogleAuthProvider())
+}
+
+export async function salir() {
+  if (esApp) await pedir('salir')
+  await signOut(auth)
+}
 
 // Se carga solo si se usan los avisos.
 const mensajeria = async () => {

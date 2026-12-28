@@ -1,0 +1,8 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="hoja">#12131F</color>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#A5ADFF</item>
+        <item name="android:windowBackground">@color/marca</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/marca</item>
+    </style>
+</resources>

@@ -3,14 +3,16 @@ import { useAlmacen, useMisCategorias, usePendientes, useReto } from './lib/alma
 import { SinPermiso, useAvisos } from './lib/avisos'
 import { useBloqueo } from './lib/bloqueo'
 import { Categorias } from './lib/categorias'
-import { tomarCompartido } from './lib/compartido'
 import { aCsv, descargar } from './lib/csv'
 import { salir, useSesion } from './lib/firebase'
 import {
   CATEGORIAS, type Categoria as TipoCategoria, type Comprobante, type Gasto, type Pendiente, categoriaPorId, conciliar, esAviso, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria,
 } from './lib/gastos'
 import { type Reto, alternarSemana } from './lib/reto'
+import { tomarCompartido } from './lib/tomarCompartido'
+import { esApp, useBancos } from './lib/nativo'
 import { leerComprobante } from './lib/ocr'
+import { PantallaAvisos } from './pantallas/Avisos'
 import { Bloqueo } from './pantallas/Bloqueo'
 import { EditarCategoria, ListaCategorias } from './pantallas/Categorias'
 import { Cargando, Entrada } from './pantallas/Entrada'
@@ -81,6 +83,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
   const categorias = misCategorias ?? CATEGORIAS
   const { reto: miReto, cambiarReto: guardarReto } = useReto(uid)
   const reto = miReto ?? null
+  const bancos = useBancos()
   const gastos = almacen.gastos ?? []
   const listo = almacen.gastos !== null && misCategorias !== null && miReto !== undefined
   const [pantalla = '', param = ''] = useRuta().split('/')
@@ -113,6 +116,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
     void tomarCompartido().then((imagen) => {
       irAInicio()
       if (imagen) void leerFoto(imagen)
+      else setAviso({ texto: 'No se pudo abrir la imagen compartida.' })
     })
   }, [pantalla, listo])
 
@@ -302,6 +306,9 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
         />
       )
 
+    if (pantalla === 'avisos' && bancos)
+      return <PantallaAvisos estado={bancos} onCopiado={() => setAviso({ texto: 'Registro copiado' })} />
+
     if (pantalla === 'perfil')
       return (
         <Perfil
@@ -314,7 +321,16 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
           onBloqueo={alternarBloqueo}
           avisos={avisos}
           onAvisos={alternarAvisos}
-          onDescargar={() => descargar(`mis-gastos-${fechaLocal().slice(0, 10)}.csv`, aCsv(gastos, categorias))}
+          bancos={bancos}
+          onDescargar={() =>
+            void descargar(`mis-gastos-${fechaLocal().slice(0, 10)}.csv`, aCsv(gastos, categorias)).then(
+              () => esApp && setAviso({ texto: 'Guardado en la carpeta Descargas' }),
+              (e) => {
+                console.error(e)
+                setAviso({ texto: 'No se pudo guardar el archivo.' })
+              },
+            )
+          }
           onSalir={onSalir}
         />
       )
@@ -337,7 +353,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
     if (pantalla === 'categorias') return <ListaCategorias />
 
     if (pantalla === 'categoria') return <Categoria gastos={gastos} mes={mes} id={param} />
-    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} pendientes={pendientes} nombre={nombre || correo} foto={fotoCuenta} reto={reto} />
+    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} pendientes={pendientes} nombre={nombre || correo} foto={fotoCuenta} reto={reto} faltaPermiso={bancos !== null && !(bancos.permiso && bancos.libre)} />
   }
 
   if (almacen.error)

@@ -2,15 +2,18 @@ package app.misgastos.avisos
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CredentialManagerCallback
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.ClearCredentialException
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
@@ -32,15 +35,25 @@ object Nube {
 
     fun enviarFaltantes(c: Context) = Registro(c).lista().filter { it.tipo == Tipo.PAGO && !it.enviado }.forEach { enviar(c, it) }
 
-    fun entrar(a: Activity, alTerminar: (error: String?) -> Unit) {
+    fun hayPorConfirmar(alSaber: (Boolean) -> Unit) {
+        val c = correo ?: return alSaber(false)
+        FirebaseFirestore.getInstance().collection("correos").document(c).collection("pagos").limit(1).get()
+            .addOnSuccessListener { alSaber(!it.isEmpty) }.addOnFailureListener { alSaber(false) }
+    }
+
+    /** Entrega el token de Google para que las pantallas abran la misma sesión. */
+    fun entrar(a: Activity, bien: (token: String) -> Unit, mal: (error: String) -> Unit) {
         val pedido = GetCredentialRequest.Builder().addCredentialOption(GetSignInWithGoogleOption.Builder(CLIENTE_WEB).build()).build()
         CredentialManager.create(a).getCredentialAsync(a, pedido, null, a.mainExecutor, object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
-            override fun onError(e: GetCredentialException) = alTerminar(e.message ?: e.type)
+            override fun onError(e: GetCredentialException) {
+                Log.w("Nube", "No se pudo entrar", e)
+                mal(if (e is GetCredentialCancellationException) "cancelled-popup" else e.type)
+            }
             override fun onResult(result: GetCredentialResponse) {
                 val token = GoogleIdTokenCredential.createFrom(result.credential.data).idToken
                 FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null))
-                    .addOnSuccessListener { enviarFaltantes(a); alTerminar(null) }
-                    .addOnFailureListener { alTerminar(it.message) }
+                    .addOnSuccessListener { enviarFaltantes(a); bien(token) }
+                    .addOnFailureListener { mal(if (it is FirebaseNetworkException) "auth/network-request-failed" else it.message ?: "auth") }
             }
         })
     }

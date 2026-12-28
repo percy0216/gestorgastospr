@@ -3,6 +3,7 @@ import obrero from 'tesseract.js/dist/worker.min.js?url'
 import type { Worker } from 'tesseract.js'
 import { type Linea, type Trazo, type Zona, interpretar, separarMonto, validarMonto } from './comprobante'
 import type { Comprobante } from './gastos'
+import { esApp } from './nativo'
 
 // Todo el OCR se sirve desde la propia app: la imagen nunca sale del teléfono.
 let motor: Promise<{ texto: Worker; monto: Worker }> | null = null
@@ -12,6 +13,7 @@ async function crearMotor() {
   const crear = () =>
     createWorker('spa', 1, {
       langPath: new URL('/ocr', location.href).href, // public/ocr/spa.traineddata.gz
+      gzip: !esApp, // Android guarda sus archivos ya descomprimidos
       workerPath: new URL(obrero, location.href).href,
       corePath: new URL(nucleo, location.href).href,
       cacheMethod: 'none',

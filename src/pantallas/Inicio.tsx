@@ -85,6 +85,8 @@ interface Props {
   nombre: string
   foto: string
   reto: Reto | null
+  /** En la app: falta algún permiso para detectar pagos. */
+  faltaPermiso: boolean
 }
 
 function TarjetaReto({ reto }: { reto: Reto }) {
@@ -103,7 +105,7 @@ function TarjetaReto({ reto }: { reto: Reto }) {
   )
 }
 
-export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, reto }: Props) {
+export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, reto, faltaPermiso }: Props) {
   const actualizar = useActualizar()
   const categorias = useCategorias()
   const delMes = gastosDelMes(gastos, mes)
@@ -151,6 +153,12 @@ export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, 
           <RefreshCw aria-hidden size={20} className="shrink-0" />
           Hay una versión nueva. Actualizar
         </button>
+      )}
+      {faltaPermiso && (
+        <a href="#/avisos" className="mb-6 flex min-h-14 items-center gap-3 rounded-2xl bg-relieve px-4 py-3 font-semibold text-enlace">
+          <BellRing aria-hidden size={20} className="shrink-0" />
+          Activa la detección de tus pagos
+        </a>
       )}
       {pendientes.length > 0 && <PorConfirmar pendientes={pendientes} gastos={gastos} nombre={nombre} />}
       {delMes.length === 0 ? (
