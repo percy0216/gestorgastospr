@@ -63,7 +63,8 @@ service cloud.firestore {
 
     function saldoValido(s) {
       let campos = ['monto', 'fecha', 'creado'];
-      return s.keys().hasOnly(campos) && s.keys().hasAll(campos)
+      return s.keys().hasOnly(campos.concat(['partes'])) && s.keys().hasAll(campos)
+        && s.get('partes', {}) is map && s.get('partes', {}).keys().hasOnly(['yape', 'bbva', 'interbank', 'efectivo', 'otros'])
         && s.monto is int && s.monto >= 0 && s.monto < 1000000000
         && s.fecha is string && s.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$')
         && s.creado is int;

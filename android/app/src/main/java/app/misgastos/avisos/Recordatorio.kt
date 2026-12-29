@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import android.os.Handler
 import android.os.Looper
 
-/** Resumen del día. También se vuelve a programar al encender el teléfono o actualizar la app. */
+/** Resumen del día y, los domingos, el cuadre. También se vuelve a programar al encender el teléfono o actualizar la app. */
 class Recordatorio : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val hora = c.getSharedPreferences(AJUSTES, Context.MODE_PRIVATE).getInt(HORA, -1)
@@ -29,12 +29,13 @@ class Recordatorio : BroadcastReceiver() {
 
         fun mostrar(c: Context, alTerminar: () -> Unit) {
             val hecho = AtomicBoolean()
-            fun terminar(resumen: Texto?) {
+            fun terminar(dia: Dia?) {
                 if (!hecho.compareAndSet(false, true)) return
-                Avisador.resumir(c, resumen)
+                Avisador.resumir(c, dia?.let(::resumir))
+                if (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) Avisador.cuadrar(c, cuadre(dia))
                 alTerminar()
             }
-            Nube.resumenDeHoy(::terminar)
+            Nube.leerDia(::terminar)
             Handler(Looper.getMainLooper()).postDelayed({ terminar(null) }, 8000) // sin conexión no se espera más
         }
 

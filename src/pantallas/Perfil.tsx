@@ -120,7 +120,7 @@ export function Perfil({ nombre, correo, foto, cuantosMovimientos, conReto, bloq
             <Interruptor
               icono={Bell}
               titulo={esApp ? 'Resumen del día' : 'Recordatorios'}
-              detalle={avisos.activando ? 'Activando, espera un momento…' : esApp ? 'Cuánto gastaste, cuánto recibiste y tu saldo.' : 'Al llegar un pago por correo y una vez al día.'}
+              detalle={avisos.activando ? 'Activando, espera un momento…' : esApp ? 'Cada noche lo de hoy, y los domingos el cuadre.' : 'Al llegar un pago por correo y una vez al día.'}
               activo={avisos.activo}
               ocupado={avisos.activando}
               onClick={onAvisos}

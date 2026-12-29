@@ -12,6 +12,7 @@ import java.util.Locale
 class Escucha : NotificationListenerService() {
     override fun onListenerConnected() {
         conectada = true
+        Capturas.vigilar(this)
         // Recupera lo que llegó mientras no estaba escuchando y sigue en pantalla.
         activeNotifications?.forEach(::revisar)
     }

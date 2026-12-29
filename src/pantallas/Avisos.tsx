@@ -20,7 +20,7 @@ function Paso({ titulo, detalle, listo, abrir }: { titulo: string; detalle: stri
 const enTexto = (r: AvisoDetectado) => `${r.fecha} ${r.origen} ${r.tipo} ${soles(r.monto)} ${r.persona || r.texto}`
 
 export function PantallaAvisos({ estado, onCopiado }: { estado: EstadoBancos; onCopiado: () => void }) {
-  const { permiso, libre, conectada, xiaomi, registro } = estado
+  const { permiso, libre, conectada, xiaomi, capturas, registro } = estado
   return (
     <Pantalla
       cabecera={
@@ -39,6 +39,7 @@ export function PantallaAvisos({ estado, onCopiado }: { estado: EstadoBancos; on
       <div className="mt-3 divide-y divide-linea rounded-2xl bg-relieve">
         <Paso titulo="Leer notificaciones" detalle="Solo mira las de tus bancos." listo={permiso} abrir="notificaciones" />
         <Paso titulo="Funcionar en segundo plano" detalle="Quita el ahorro de batería a la app." listo={libre} abrir="bateria" />
+        <Paso titulo="Capturas de Yape" detalle="Yape no avisa cuando pagas: toma captura y la app te la pide. Elige “Permitir todo”." listo={capturas} abrir="capturas" />
         {xiaomi && <Paso titulo="Inicio automático" detalle="Actívalo. Xiaomi no deja comprobarlo desde aquí." abrir="inicio" />}
       </div>
 

@@ -42,8 +42,10 @@ import org.json.JSONObject
 
 private const val ORIGEN = "https://appassets.androidplatform.net"
 const val EXTRA_HASH = "hash"
+const val EXTRA_CAPTURA = "captura"
 private const val ELEGIR_IMAGEN = 1
 private const val PEDIR_AVISOS = 2
+private const val PEDIR_CAPTURAS = 3
 
 /** Muestra las pantallas web incluidas en la app y les presta lo que solo Android puede hacer (src/lib/nativo.ts). */
 class MainActivity : Activity() {
@@ -110,6 +112,11 @@ class MainActivity : Activity() {
 
     /** Pantalla que pide un aviso tocado o una imagen compartida. */
     private fun hashDe(i: Intent): String? {
+        val captura = i.getLongExtra(EXTRA_CAPTURA, -1)
+        if (captura >= 0) {
+            compartida = Capturas.uri(captura)
+            return "#/compartido"
+        }
         if (i.action != Intent.ACTION_SEND) return i.getStringExtra(EXTRA_HASH)
         @Suppress("DEPRECATION")
         compartida = i.getParcelableExtra(Intent.EXTRA_STREAM) ?: return null
@@ -121,6 +128,7 @@ class MainActivity : Activity() {
         if (conPermiso() && !Escucha.conectada) NotificationListenerService.requestRebind(yo)
         Escucha.alCambiar = { runOnUiThread(::avisarCambio) }
         Nube.enviarFaltantes(this)
+        Capturas.revisar(this)
         avisarCambio()
     }
 
@@ -183,6 +191,7 @@ class MainActivity : Activity() {
     private fun estadoBancos() = JSONObject()
         .put("permiso", conPermiso())
         .put("libre", getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
+        .put("capturas", Capturas.conPermiso(this))
         .put("conectada", Escucha.conectada)
         .put("xiaomi", Build.MANUFACTURER.equals("xiaomi", true))
         .put("registro", JSONArray(Registro(this).lista().map { it.aJson() }))
@@ -203,17 +212,24 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(codigo: Int, permisos: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(codigo, permisos, r)
+        if (codigo == PEDIR_CAPTURAS) {
+            // Si ya se negó antes, Android no vuelve a preguntar: se cambia en los ajustes de la app.
+            if (!Capturas.conPermiso(this) && !shouldShowRequestPermissionRationale(Capturas.permisos[0])) abrirAjuste("app")
+            return avisarCambio()
+        }
         if (codigo != PEDIR_AVISOS) return
         alResponderPermiso?.invoke(r.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         alResponderPermiso = null
     }
 
     private fun abrirAjuste(cual: String) {
+        if (cual == "capturas" && !Capturas.conPermiso(this)) return requestPermissions(Capturas.permisos, PEDIR_CAPTURAS)
         val app = Uri.parse("package:$packageName")
         @SuppressLint("BatteryLife") // sin esto el teléfono la cierra y se pierden pagos
         val i = when (cual) {
             "notificaciones" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             "bateria" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app)
+            "capturas", "app" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
             else -> Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
         }
         val respaldo = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)

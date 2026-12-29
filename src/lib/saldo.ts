@@ -1,5 +1,10 @@
 import { type Gasto, type Ingreso, leerMonto, sumar } from './gastos'
 
+/** Donde puede estar el dinero. Las claves se guardan en la cuenta y las valida firestore.rules. */
+export const CUENTAS = { yape: 'Yape o BCP', bbva: 'BBVA', interbank: 'Interbank', efectivo: 'Efectivo', otros: 'Otros' } as const
+export type Cuenta = keyof typeof CUENTAS
+export type Partes = Partial<Record<Cuenta, number>>
+
 /** Todo el dinero que la persona dijo tener en un momento, entre bancos y efectivo. */
 export interface Saldo {
   /** En céntimos. */
@@ -8,6 +13,8 @@ export interface Saldo {
   fecha: string
   /** El mismo momento en milisegundos: desempata lo registrado en ese minuto. */
   creado: number
+  /** Cuánto había en cada cuenta. Falta en los saldos de la versión 0.3. */
+  partes?: Partes
 }
 
 /** Lo anterior al saldo ya estaba contado en él, aunque se registre después. */

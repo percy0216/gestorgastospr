@@ -45,8 +45,8 @@ object Nube {
 
     fun enviarFaltantes(c: Context) = Registro(c).lista().filter { it.tipo != Tipo.DESCONOCIDO && !it.enviado }.forEach { enviar(c, it) }
 
-    /** Junta lo del día y entrega el resumen; null sin sesión o sin conexión, porque una copia vieja daría un monto falso. */
-    fun resumenDeHoy(alSaber: (Texto?) -> Unit) {
+    /** Junta lo del día; null sin sesión o sin conexión, porque una copia vieja daría un monto falso. */
+    fun leerDia(alSaber: (Dia?) -> Unit) {
         val usuario = FirebaseAuth.getInstance().currentUser
         val c = correo
         if (usuario == null || c == null) return alSaber(null)
@@ -66,7 +66,7 @@ object Nube {
                 val movs = gastos.result.map { mov(it, ingreso = false, porConfirmar = false) } +
                     ingresos.result.map { mov(it, ingreso = true, porConfirmar = false) } +
                     buzon.result.map { mov(it, ingreso = it.getString("tipo") == "ingreso", porConfirmar = true) }
-                alSaber(resumir(hoy, movs, saldo))
+                alSaber(Dia(hoy, movs, saldo))
             }.addOnFailureListener(fallo)
         }.addOnFailureListener(fallo)
     }

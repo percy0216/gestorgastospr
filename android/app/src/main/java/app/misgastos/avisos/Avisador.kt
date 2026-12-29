@@ -14,6 +14,7 @@ object Avisador {
     private const val PAGOS = "pagos"
     private const val DIARIO = "diario"
     private const val ID_DIARIO = 1
+    private const val ID_CUADRE = 2
 
     private fun gestor(c: Context) = c.getSystemService(NotificationManager::class.java)
 
@@ -29,15 +30,21 @@ object Avisador {
         if (e.tipo == Tipo.RECIBIDO) mostrar(c, PAGOS, e.id.hashCode(), "Recibiste ${soles(e.monto)}", "De ${e.persona}. Toca para guardarlo.", "#/pago/${e.id}")
         else mostrar(c, PAGOS, e.id.hashCode(), "Pagaste ${soles(e.monto)}", "A ${e.persona}. Toca para ponerle categoría.", "#/pago/${e.id}")
 
+    /** Al tocarlo se lee la captura, igual que si se compartiera. */
+    fun captura(c: Context, id: Long) =
+        mostrar(c, PAGOS, "captura$id".hashCode(), "Vi una captura de Yape", "Si es un pago, toca para guardarlo.", "#/compartido", id)
+
+    fun cuadrar(c: Context, t: Texto) = mostrar(c, DIARIO, ID_CUADRE, t.titulo, t.detalle, "#/saldo")
+
     /** resumen es null si no se pudo leer la cuenta. */
     fun resumir(c: Context, resumen: Texto?) {
         val t = resumen ?: Texto("¿Cómo te fue hoy?", "Sin conexión no pude armar tu resumen. Toca para verlo.")
         mostrar(c, DIARIO, ID_DIARIO, t.titulo, t.detalle, "#/")
     }
 
-    private fun mostrar(c: Context, canal: String, id: Int, titulo: String, texto: String, hash: String) {
+    private fun mostrar(c: Context, canal: String, id: Int, titulo: String, texto: String, hash: String, captura: Long = -1) {
         val abrir = PendingIntent.getActivity(
-            c, id, Intent(c, MainActivity::class.java).putExtra(EXTRA_HASH, hash), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            c, id, Intent(c, MainActivity::class.java).putExtra(EXTRA_HASH, hash).putExtra(EXTRA_CAPTURA, captura), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         gestor(c).notify(
             id,

@@ -35,9 +35,28 @@ private fun sinRepetir(movs: List<Mov>): List<Mov> {
     return guardados + avisos + soloCorreo
 }
 
-/** El resumen de la noche. hoy es "AAAA-MM-DD"; movs trae al menos lo de hoy y lo posterior al saldo. */
-fun resumir(hoy: String, movs: List<Mov>, saldo: Saldo?): Texto {
-    val todos = sinRepetir(movs)
+/** hoy es "AAAA-MM-DD"; movs trae al menos lo de hoy y lo posterior al saldo. */
+class Dia(val hoy: String, movs: List<Mov>, val saldo: Saldo?) {
+    val movs = sinRepetir(movs)
+
+    /** Lo mismo que saldoActual() en src/lib/saldo.ts: lo que está por confirmar aún no cuenta. */
+    val tienes: Long? = saldo?.let { s ->
+        s.monto + this.movs.filter { !it.porConfirmar && (it.fecha > s.fecha || (it.fecha == s.fecha && it.creado > s.creado)) }
+            .sumOf { if (it.ingreso) it.monto else -it.monto }
+    }
+}
+
+/** Cuadre de los domingos. dia es null si no se pudo leer la cuenta. */
+fun cuadre(dia: Dia?): Texto = when {
+    dia == null -> Texto("Es domingo: cuadra tu semana", "Compara lo que dice la app con el saldo de tus bancos.")
+    dia.tienes == null -> Texto("Es domingo: empieza a cuadrar", "Anota cuánto tienes en cada banco y la próxima semana verás si falta o sobra.")
+    else -> Texto("Es domingo: cuadra tu semana", "La app calcula ${soles(dia.tienes)}. Mira tus bancos y verás si falta o sobra.")
+}
+
+/** El resumen de la noche. */
+fun resumir(dia: Dia): Texto {
+    val hoy = dia.hoy
+    val todos = dia.movs
     val delDia = todos.filter { it.fecha.startsWith(hoy) }
     val gasto = delDia.filter { !it.ingreso }.sumOf { it.monto }
     val entro = delDia.filter { it.ingreso }.sumOf { it.monto }
@@ -60,10 +79,7 @@ fun resumir(hoy: String, movs: List<Mov>, saldo: Saldo?): Texto {
     val cierre = when {
         faltan == 1 -> "Te falta confirmar 1 movimiento."
         faltan > 1 -> "Te falta confirmar $faltan movimientos."
-        saldo != null -> {
-            val desde = todos.filter { it.fecha > saldo.fecha || (it.fecha == saldo.fecha && it.creado > saldo.creado) }
-            "Tienes ${soles(saldo.monto + desde.sumOf { if (it.ingreso) it.monto else -it.monto })}."
-        }
+        dia.tienes != null -> "Tienes ${soles(dia.tienes)}."
         else -> ""
     }
     return Texto(titulo, "$cambio $cierre".trim())

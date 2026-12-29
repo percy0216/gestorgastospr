@@ -5,6 +5,7 @@ import org.junit.Test
 
 class ResumenTest {
     private val hoy = "2026-12-28"
+    private fun resumir(hoy: String, movs: List<Mov>, saldo: Saldo?) = resumir(Dia(hoy, movs, saldo))
     private fun mov(id: String, hora: String, monto: Long, ingreso: Boolean = false, porConfirmar: Boolean = false, op: String = "", dia: String = hoy, creado: Long = 9) =
         Mov(id, "${dia}T$hora", monto, "BBVA", op, creado, ingreso, porConfirmar)
 
@@ -33,4 +34,11 @@ class ResumenTest {
         Texto("Hoy gastaste S/ 10.00 y recibiste S/ 5.00", "Tu saldo bajó S/ 5.00. Te falta confirmar 3 movimientos."),
         resumir(hoy, listOf(mov("aviso_1", "09:00", 500, porConfirmar = true), mov("bbva_1", "09:02", 500, porConfirmar = true, op = "1"), mov("bbva_2", "09:03", 500, porConfirmar = true, op = "2"), mov("aviso_3", "09:01", 500, ingreso = true, porConfirmar = true)), null),
     )
+
+    @Test fun `el cuadre muestra lo confirmado, aunque quede algo pendiente`() {
+        val dia = Dia(hoy, listOf(mov("a", "09:00", 500), mov("aviso_1", "10:00", 700, porConfirmar = true)), Saldo(1000, "2026-12-01T08:00", 1))
+        assertEquals("La app calcula S/ 5.00. Mira tus bancos y verás si falta o sobra.", cuadre(dia).detalle)
+        assertEquals("Es domingo: empieza a cuadrar", cuadre(Dia(hoy, emptyList(), null)).titulo)
+        assertEquals("Compara lo que dice la app con el saldo de tus bancos.", cuadre(null).detalle)
+    }
 }

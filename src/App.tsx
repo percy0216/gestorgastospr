@@ -19,9 +19,10 @@ import { EditarCategoria, ListaCategorias } from './pantallas/Categorias'
 import { Cargando, Entrada } from './pantallas/Entrada'
 import { Formulario } from './pantallas/Formulario'
 import { Categoria, Inicio } from './pantallas/Inicio'
-import { ListaIngresos, PantallaSaldo } from './pantallas/Ingresos'
+import { ListaIngresos } from './pantallas/Ingresos'
 import { Perfil } from './pantallas/Perfil'
 import { AjustesReto, PantallaReto } from './pantallas/Reto'
+import { PantallaSaldo } from './pantallas/Saldo'
 
 /** Donde se guardan los gastos o los ingresos. */
 interface Almacen<T> {
@@ -330,11 +331,12 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
     if (pantalla === 'saldo')
       return (
         <PantallaSaldo
+          anterior={saldo ?? null}
           calculado={calculado}
           porConfirmar={pendientes.length}
-          onGuardar={(monto) => {
-            enviar(guardarSaldo({ monto, fecha: fechaLocal(), creado: Date.now() }))
-            setAviso({ texto: 'Saldo guardado', deshacer: () => enviar(guardarSaldo(saldo ?? null)) })
+          onGuardar={(monto, partes) => {
+            enviar(guardarSaldo({ monto, partes, fecha: fechaLocal(), creado: Date.now() }))
+            setAviso({ texto: monto === calculado ? 'Todo cuadra' : 'Saldo guardado', deshacer: () => enviar(guardarSaldo(saldo ?? null)) })
             irAInicio()
           }}
         />

@@ -59,6 +59,8 @@ export interface EstadoBancos {
   libre: boolean
   conectada: boolean
   xiaomi: boolean
+  /** Permiso para ver las capturas de Yape. */
+  capturas: boolean
   registro: AvisoDetectado[]
 }
 

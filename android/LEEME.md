@@ -5,7 +5,8 @@ La app completa: muestra las mismas pantallas de `src/`, incluidas dentro del in
 - `MainActivity.kt`: la ventana y el puente con las pantallas (`src/lib/nativo.ts`): entrar con Google, huella, compartir, descargas.
 - `Escucha.kt` y `Lector.kt`: leen los avisos de Yape, BBVA, BCP e Interbank y dejan los pagos e ingresos en "Por confirmar".
   Lo que no se entiende queda solo en el teléfono.
-- `Recordatorio.kt` y `Resumen.kt`: el resumen del día.
+- `Recordatorio.kt` y `Resumen.kt`: el resumen del día y el cuadre de los domingos.
+- `Capturas.kt`: ofrece registrar las capturas de Yape, que no avisa cuando pagas.
 
 ## Compilar (JDK 21)
 
