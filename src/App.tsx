@@ -1,25 +1,34 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useAlmacen, useMisCategorias, usePendientes, useReto } from './lib/almacen'
+import { useGastos, useIngresos, useMisCategorias, usePendientes, useReto, useSaldo } from './lib/almacen'
 import { SinPermiso, useAvisos } from './lib/avisos'
 import { useBloqueo } from './lib/bloqueo'
 import { Categorias } from './lib/categorias'
 import { aCsv, descargar } from './lib/csv'
 import { salir, useSesion } from './lib/firebase'
 import {
-  CATEGORIAS, type Categoria as TipoCategoria, type Comprobante, type Gasto, type Pendiente, categoriaPorId, conciliar, esAviso, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria,
+  CATEGORIAS, type Categoria as TipoCategoria, type Comprobante, type Gasto, type Ingreso, type Pendiente, categoriaPorId, conciliar, esAviso, fechaLocal, idComprobante, idGasto, mesDe, sugerirCategoria,
 } from './lib/gastos'
 import { type Reto, alternarSemana } from './lib/reto'
 import { tomarCompartido } from './lib/tomarCompartido'
 import { esApp, useBancos } from './lib/nativo'
 import { leerComprobante } from './lib/ocr'
+import { saldoActual } from './lib/saldo'
 import { PantallaAvisos } from './pantallas/Avisos'
 import { Bloqueo } from './pantallas/Bloqueo'
 import { EditarCategoria, ListaCategorias } from './pantallas/Categorias'
 import { Cargando, Entrada } from './pantallas/Entrada'
 import { Formulario } from './pantallas/Formulario'
 import { Categoria, Inicio } from './pantallas/Inicio'
+import { ListaIngresos, PantallaSaldo } from './pantallas/Ingresos'
 import { Perfil } from './pantallas/Perfil'
 import { AjustesReto, PantallaReto } from './pantallas/Reto'
+
+/** Donde se guardan los gastos o los ingresos. */
+interface Almacen<T> {
+  lista: T[] | null
+  guardar: (movimiento: T) => Promise<void>
+  eliminar: (id: string) => Promise<void>
+}
 
 interface Aviso {
   texto: string
@@ -77,15 +86,19 @@ interface PropsSesion extends Cuenta {
 }
 
 function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSalir }: PropsSesion) {
-  const almacen = useAlmacen(uid)
+  const almacen = useGastos(uid)
+  const almacenIngresos = useIngresos(uid)
+  const { saldo, guardarSaldo } = useSaldo(uid)
   const buzon = usePendientes(correo)
   const { categorias: misCategorias, guardarCategorias } = useMisCategorias(uid)
   const categorias = misCategorias ?? CATEGORIAS
   const { reto: miReto, cambiarReto: guardarReto } = useReto(uid)
   const reto = miReto ?? null
   const bancos = useBancos()
-  const gastos = almacen.gastos ?? []
-  const listo = almacen.gastos !== null && misCategorias !== null && miReto !== undefined
+  const gastos = almacen.lista ?? []
+  const ingresos = almacenIngresos.lista ?? []
+  const calculado = saldo ? saldoActual(saldo, gastos, ingresos) : null
+  const listo = almacen.lista !== null && almacenIngresos.lista !== null && saldo !== undefined && misCategorias !== null && miReto !== undefined
   const [pantalla = '', param = ''] = useRuta().split('/')
   const [mes, setMes] = useState(() => mesDe(fechaLocal()))
   const [aviso, setAviso] = useState<Aviso | null>(null)
@@ -158,7 +171,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
   }
 
   // Lo que ya se registró compartiendo el comprobante no se vuelve a pedir.
-  const { visibles: pendientes, sobran, completar, nombrados } = conciliar(buzon.pendientes, gastos)
+  const { visibles: pendientes, sobran, completar, nombrados } = conciliar(buzon.pendientes, gastos, ingresos)
 
   // Y se borra del buzón, para que los recordatorios no lo cuenten.
   const sobrantes = listo ? sobran.join() : ''
@@ -173,7 +186,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
     const activar = !avisos.activo
     try {
       await avisos.alternar()
-      setAviso({ texto: activar ? 'Recordatorios activados' : 'Recordatorios desactivados' })
+      setAviso({ texto: `${esApp ? 'Resumen del día' : 'Recordatorios'}: ${activar ? 'activado' : 'desactivado'}${esApp ? '' : 's'}` })
     } catch (e) {
       console.error(e)
       setAviso({
@@ -184,32 +197,36 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
     }
   }
 
-  function guardar(g: Gasto, texto: string) {
+  function guardar<T extends Ingreso>(donde: Almacen<T>, g: T, texto: string) {
     const pendiente = buzon.pendientes.find((p) => p.id === g.id)
-    const previo = gastos.find((x) => x.id === g.id)
-    enviar(almacen.guardar(g))
+    const previo = donde.lista?.find((x) => x.id === g.id)
+    enviar(donde.guardar(g))
     if (pendiente) enviar(buzon.descartar(pendiente.id))
     setLeido(null)
     setMes(mesDe(g.fecha))
     setAviso({
       texto,
       deshacer: () => {
-        enviar(previo ? almacen.guardar(previo) : almacen.eliminar(g.id))
+        enviar(previo ? donde.guardar(previo) : donde.eliminar(g.id))
         if (pendiente) enviar(buzon.devolver(pendiente))
       },
     })
     irAInicio()
   }
 
+  const guardarGasto = (g: Gasto, texto: string) => guardar(almacen, g, texto)
+  /** El formulario es el mismo que el de gastos, pero un ingreso no guarda categoría. */
+  const guardarIngreso = ({ categoria: _, ...i }: Gasto, texto: string) => guardar(almacenIngresos, i, texto)
+
   function descartar(p: Pendiente) {
     enviar(buzon.descartar(p.id))
-    setAviso({ texto: 'Pago descartado', deshacer: () => enviar(buzon.devolver(p)) })
+    setAviso({ texto: p.tipo ? 'Ingreso descartado' : 'Pago descartado', deshacer: () => enviar(buzon.devolver(p)) })
     irAInicio()
   }
 
-  function eliminar(g: Gasto) {
-    enviar(almacen.eliminar(g.id))
-    setAviso({ texto: 'Gasto eliminado', deshacer: () => enviar(almacen.guardar(g)) })
+  function eliminar<T extends Ingreso>(donde: Almacen<T>, g: T, texto: string) {
+    enviar(donde.eliminar(g.id))
+    setAviso({ texto, deshacer: () => enviar(donde.guardar(g)) })
     irAInicio()
   }
 
@@ -226,16 +243,21 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
   }
 
   function contenido() {
+    const nuevoIngreso = param === 'ingreso'
     if (pantalla === 'nuevo')
       return (
         <Formulario
           key="nuevo"
-          titulo="Nuevo gasto"
-          boton="Guardar gasto"
+          ingreso={nuevoIngreso}
+          onTipo={(ingreso) => location.replace(ingreso ? '#/nuevo/ingreso' : '#/nuevo')}
+          titulo={nuevoIngreso ? 'Nuevo ingreso' : 'Nuevo gasto'}
+          boton={nuevoIngreso ? 'Guardar ingreso' : 'Guardar gasto'}
           inicial={{ monto: null, fecha: fechaLocal(), destinatario: '', categoria: null }}
-          onGuardar={(v) =>
-            guardar({ ...v, id: idGasto('manual', ''), operacion: '', origen: 'manual', creado: Date.now() }, 'Gasto guardado')
-          }
+          onGuardar={(v) => {
+            const nuevo: Gasto = { ...v, id: idGasto('manual', ''), operacion: '', origen: 'manual', creado: Date.now() }
+            if (nuevoIngreso) guardarIngreso(nuevo, 'Ingreso guardado')
+            else guardarGasto(nuevo, 'Gasto guardado')
+          }}
         />
       )
 
@@ -253,24 +275,26 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
           foto={foto}
           duplicado={gastos.find((g) => g.id === id)}
           inicial={{ ...datos, categoria: sugerir(datos.destinatario) }}
-          onGuardar={(v) => guardar({ ...v, id, origen, operacion, creado: Date.now() }, 'Gasto guardado')}
+          onGuardar={(v) => guardarGasto({ ...v, id, origen, operacion, creado: Date.now() }, 'Gasto guardado')}
         />
       )
     }
 
     const pendiente = pantalla === 'pago' ? pendientes.find((p) => p.id === param) : undefined
     if (pendiente) {
-      const { id, nota, ...datos } = pendiente
+      const { id, nota, tipo, ...datos } = pendiente
+      const registrar = tipo ? guardarIngreso : guardarGasto
       return (
         <Formulario
           key={id}
-          titulo="Confirmar pago"
-          boton="Guardar gasto"
+          ingreso={tipo === 'ingreso'}
+          titulo={tipo ? 'Confirmar ingreso' : 'Confirmar pago'}
+          boton={tipo ? 'Guardar ingreso' : 'Guardar gasto'}
           detalle={nota ? `${nota}: escribe cuánto fue en soles` : `${esAviso(id) ? 'Del aviso' : 'Del correo'} de ${datos.origen}`}
           inicial={{ ...datos, monto: datos.monto || null, categoria: sugerir(datos.destinatario) }}
-          onGuardar={(v) => guardar({ ...datos, ...v, id, creado: Date.now() }, 'Gasto guardado')}
+          onGuardar={(v) => registrar({ ...datos, ...v, id, creado: Date.now() }, tipo ? 'Ingreso guardado' : 'Gasto guardado')}
           onEliminar={() => descartar(pendiente)}
-          textoEliminar="No es un gasto, descartar"
+          textoEliminar={tipo ? 'No es un ingreso, descartar' : 'No es un gasto, descartar'}
         />
       )
     }
@@ -283,8 +307,36 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
           titulo="Editar gasto"
           boton="Guardar cambios"
           inicial={{ ...editado, categoria: categoriaPorId(categorias, editado.categoria).id }}
-          onGuardar={(v) => guardar({ ...editado, ...v }, 'Cambios guardados')}
-          onEliminar={() => eliminar(editado)}
+          onGuardar={(v) => guardarGasto({ ...editado, ...v }, 'Cambios guardados')}
+          onEliminar={() => eliminar(almacen, editado, 'Gasto eliminado')}
+        />
+      )
+
+    const ingreso = pantalla === 'ingreso' ? ingresos.find((i) => i.id === param) : undefined
+    if (ingreso)
+      return (
+        <Formulario
+          key={ingreso.id}
+          ingreso
+          titulo="Editar ingreso"
+          boton="Guardar cambios"
+          inicial={{ ...ingreso, categoria: null }}
+          onGuardar={(v) => guardarIngreso({ ...ingreso, ...v }, 'Cambios guardados')}
+          onEliminar={() => eliminar(almacenIngresos, ingreso, 'Ingreso eliminado')}
+        />
+      )
+    if (pantalla === 'ingresos') return <ListaIngresos ingresos={ingresos} mes={mes} />
+
+    if (pantalla === 'saldo')
+      return (
+        <PantallaSaldo
+          calculado={calculado}
+          porConfirmar={pendientes.length}
+          onGuardar={(monto) => {
+            enviar(guardarSaldo({ monto, fecha: fechaLocal(), creado: Date.now() }))
+            setAviso({ texto: 'Saldo guardado', deshacer: () => enviar(guardarSaldo(saldo ?? null)) })
+            irAInicio()
+          }}
         />
       )
 
@@ -315,7 +367,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
           nombre={nombre}
           correo={correo}
           foto={fotoCuenta}
-          cuantosGastos={gastos.length}
+          cuantosMovimientos={gastos.length + ingresos.length}
           conReto={reto !== null}
           bloqueo={bloqueo}
           onBloqueo={alternarBloqueo}
@@ -323,7 +375,7 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
           onAvisos={alternarAvisos}
           bancos={bancos}
           onDescargar={() =>
-            void descargar(`mis-gastos-${fechaLocal().slice(0, 10)}.csv`, aCsv(gastos, categorias)).then(
+            void descargar(`mis-gastos-${fechaLocal().slice(0, 10)}.csv`, aCsv(gastos, ingresos, categorias)).then(
               () => esApp && setAviso({ texto: 'Guardado en la carpeta Descargas' }),
               (e) => {
                 console.error(e)
@@ -353,10 +405,10 @@ function Sesion({ uid, correo, nombre, foto: fotoCuenta, bloqueo, avisos, onSali
     if (pantalla === 'categorias') return <ListaCategorias />
 
     if (pantalla === 'categoria') return <Categoria gastos={gastos} mes={mes} id={param} />
-    return <Inicio gastos={gastos} mes={mes} setMes={setMes} onFoto={leerFoto} pendientes={pendientes} nombre={nombre || correo} foto={fotoCuenta} reto={reto} faltaPermiso={bancos !== null && !(bancos.permiso && bancos.libre)} />
+    return <Inicio gastos={gastos} ingresos={ingresos} saldo={calculado} mes={mes} setMes={setMes} onFoto={leerFoto} pendientes={pendientes} nombre={nombre || correo} foto={fotoCuenta} reto={reto} faltaPermiso={bancos !== null && !(bancos.permiso && bancos.libre)} />
   }
 
-  if (almacen.error)
+  if (almacen.error || almacenIngresos.error)
     return (
       <main className="grid min-h-dvh place-content-center gap-4 bg-marca px-6 text-center text-white">
         <h1 className="text-2xl font-semibold">No se pudieron cargar tus gastos</h1>

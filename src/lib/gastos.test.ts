@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import {
-  CATEGORIAS, type Gasto, agruparPorDia, conciliar, dudaDe, gastosDelMes, idComprobante, idGasto, leerMonto, moverMes, resumenPorCategoria, soles, sugerirCategoria,
+  CATEGORIAS, type Gasto, agruparPorDia, conciliar, dudaDe, delMes, idComprobante, idGasto, leerMonto, moverMes, resumenPorCategoria, soles, sugerirCategoria,
 } from './gastos'
 
 const gasto = (p: Partial<Gasto>): Gasto => ({
@@ -34,7 +34,7 @@ test('la misma operación produce el mismo id', () => {
 })
 
 test('filtra el mes y ordena del más reciente al más antiguo', () => {
-  const r = gastosDelMes(
+  const r = delMes(
     [gasto({ id: 'a', fecha: '2026-12-01T00:00' }), gasto({ id: 'b', fecha: '2026-12-31T23:59' }), gasto({ id: 'c', fecha: '2026-11-30T23:59' })],
     '2026-12',
   )
@@ -102,4 +102,13 @@ test('un pago que llega por aviso y por correo cuenta una sola vez', () => {
 
   expect(ids(conciliar([aviso, { ...aviso, id: 'aviso_2' }, correo], []))).toEqual(['bbva_A1', 'aviso_2'])
   expect(ids(conciliar([aviso, { ...correo, fecha: '2026-12-28T10:30' }], []))).toEqual(['bbva_A1', 'aviso_1'])
+})
+
+test('un ingreso detectado no se une con un pago igual y desaparece al guardarlo', () => {
+  const cobro = { id: 'aviso_i', fecha: '2026-12-28T10:00', monto: 500, destinatario: 'Rosa', operacion: '', origen: 'BBVA', nota: '', tipo: 'ingreso' } as const
+  const { tipo: _, ...sinTipo } = cobro
+  const correo = { ...sinTipo, id: 'bbva_1', operacion: '1' }
+  expect(conciliar([cobro, correo], []).visibles).toEqual([correo, cobro])
+  const { nota: __, ...datos } = sinTipo
+  expect(conciliar([cobro, correo], [], [{ ...datos, creado: 1 }])).toMatchObject({ visibles: [correo], sobran: ['aviso_i'] })
 })

@@ -1,22 +1,11 @@
 import { BellRing, ChevronLeft, ChevronRight, Mail, PiggyBank, Plus, RefreshCw, ScanLine } from 'lucide-react'
 import {
-  type Gasto, type Pendiente, agruparPorDia, categoriaPorId, dudaDe, esAviso, fechaLocal, gastosDelMes, mesDe, moverMes, resumenPorCategoria, soles, sumar,
+  type Gasto, type Ingreso, type Pendiente, agruparPorDia, categoriaPorId, delMes as delMesDe, dudaDe, esAviso, fechaLocal, mesDe, moverMes, resumenPorCategoria, soles, sumar,
 } from '../lib/gastos'
 import { useActualizar } from '../lib/actualizar'
 import { useCategorias } from '../lib/categorias'
 import { type Reto, ahorrado, montoSemana, semanaActual } from '../lib/reto'
-import { Avatar, IconoCategoria, Pantalla, Volver, botonRedondo } from './piezas'
-
-const nombreMes = (mes: string) =>
-  new Date(`${mes}-01T00:00`).toLocaleDateString('es-PE', { month: 'long', year: 'numeric' })
-
-function nombreDia(dia: string) {
-  const ayer = new Date()
-  ayer.setDate(ayer.getDate() - 1)
-  if (dia === fechaLocal().slice(0, 10)) return 'Hoy'
-  if (dia === fechaLocal(ayer).slice(0, 10)) return 'Ayer'
-  return new Date(`${dia}T00:00`).toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })
-}
+import { Avatar, IconoCategoria, IconoIngreso, Pantalla, Volver, botonRedondo, nombreDia, nombreMes, nombreOrigen } from './piezas'
 
 const cuantos = (n: number) => (n === 1 ? '1 gasto' : `${n} gastos`)
 
@@ -36,7 +25,7 @@ function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{g.destinatario || categoriaPorId(categorias, g.categoria).nombre}</span>
                 <span className="block text-sm text-suave">
-                  {g.fecha.slice(11)}{g.origen !== 'manual' && ` · ${g.origen === 'Otro' ? 'Otro banco' : g.origen}`}
+                  {g.fecha.slice(11)}{nombreOrigen(g.origen)}
                 </span>
               </span>
               <span className="font-semibold whitespace-nowrap">{soles(g.monto)}</span>
@@ -48,25 +37,32 @@ function ListaPorDia({ gastos }: { gastos: Gasto[] }) {
   ))
 }
 
-function PorConfirmar({ pendientes, gastos, nombre }: { pendientes: Pendiente[]; gastos: Gasto[]; nombre: string }) {
+interface PropsPorConfirmar {
+  pendientes: Pendiente[]
+  gastos: Gasto[]
+  ingresos: Ingreso[]
+  nombre: string
+}
+
+function PorConfirmar({ pendientes, gastos, ingresos, nombre }: PropsPorConfirmar) {
   const orden = [...pendientes].sort((a, b) => b.fecha.localeCompare(a.fecha))
   return (
     <section className="mb-9">
       <h2 className="text-xl font-semibold tracking-tight">Por confirmar</h2>
-      <p className="text-sm text-suave">Detectados en tu correo o en tus avisos. Toca uno para ponerle categoría.</p>
+      <p className="text-sm text-suave">Detectados en tu correo o en tus avisos. Toca uno para guardarlo.</p>
       <ul className="mt-3 divide-y divide-linea rounded-2xl bg-relieve px-4">
         {orden.map((p) => {
-          const duda = dudaDe(p, gastos, nombre)
+          const duda = dudaDe(p, p.tipo ? ingresos : gastos, nombre)
           return (
             <li key={p.id}>
               <a href={`#/pago/${p.id}`} className="flex min-h-18 items-center gap-3 py-3">
-                {esAviso(p.id) ? <BellRing aria-hidden size={22} className="shrink-0 text-enlace" /> : <Mail aria-hidden size={22} className="shrink-0 text-enlace" />}
+                {p.tipo ? <IconoIngreso /> : esAviso(p.id) ? <BellRing aria-hidden size={22} className="shrink-0 text-enlace" /> : <Mail aria-hidden size={22} className="shrink-0 text-enlace" />}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{p.destinatario || `Pago con ${p.origen}`}</span>
-                  <span className="block text-sm text-suave">{nombreDia(p.fecha.slice(0, 10))}, {p.fecha.slice(11)} · {p.origen}</span>
+                  <span className="block truncate font-medium">{p.destinatario || `${p.tipo ? 'Ingreso en' : 'Pago con'} ${p.origen}`}</span>
+                  <span className="block text-sm text-suave">{nombreDia(p.fecha.slice(0, 10))}, {p.fecha.slice(11)} · {p.tipo && 'Recibiste en '}{p.origen}</span>
                   {duda && <span className="block text-sm font-medium text-alerta">{duda}</span>}
                 </span>
-                <span className="font-semibold whitespace-nowrap">{p.monto ? soles(p.monto) : 'Sin monto'}</span>
+                <span className="font-semibold whitespace-nowrap">{p.tipo && '+ '}{p.monto ? soles(p.monto) : 'Sin monto'}</span>
               </a>
             </li>
           )
@@ -78,6 +74,9 @@ function PorConfirmar({ pendientes, gastos, nombre }: { pendientes: Pendiente[];
 
 interface Props {
   gastos: Gasto[]
+  ingresos: Ingreso[]
+  /** Lo que debería haber ahora; null si aún no se anotó un saldo. */
+  saldo: number | null
   mes: string
   setMes: (mes: string) => void
   onFoto: (archivo: File) => void
@@ -105,10 +104,17 @@ function TarjetaReto({ reto }: { reto: Reto }) {
   )
 }
 
-export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, reto, faltaPermiso }: Props) {
+const Dato = ({ a, titulo, valor }: { a: string; titulo: string; valor: string }) => (
+  <a href={a} className="min-w-0 rounded-2xl bg-white/15 px-4 py-3 active:bg-white/25 focus-visible:outline-white">
+    <span className="block text-sm text-white/80">{titulo}</span>
+    <span className="block truncate text-lg font-semibold">{valor}</span>
+  </a>
+)
+
+export function Inicio({ gastos, ingresos, saldo, mes, setMes, onFoto, pendientes, nombre, foto, reto, faltaPermiso }: Props) {
   const actualizar = useActualizar()
   const categorias = useCategorias()
-  const delMes = gastosDelMes(gastos, mes)
+  const delMes = delMesDe(gastos, mes)
   const resumen = resumenPorCategoria(delMes, categorias)
   const total = soles(sumar(delMes))
 
@@ -145,6 +151,10 @@ export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, 
               </p>
             </>
           )}
+          <div className="mt-6 grid grid-cols-2 gap-2.5">
+            <Dato a="#/ingresos" titulo="Recibiste" valor={soles(sumar(delMesDe(ingresos, mes)))} />
+            <Dato a="#/saldo" titulo="Tienes ahora" valor={saldo === null ? 'Anotar saldo' : soles(saldo)} />
+          </div>
         </>
       }
     >
@@ -160,7 +170,7 @@ export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, 
           Activa la detección de tus pagos
         </a>
       )}
-      {pendientes.length > 0 && <PorConfirmar pendientes={pendientes} gastos={gastos} nombre={nombre} />}
+      {pendientes.length > 0 && <PorConfirmar pendientes={pendientes} gastos={gastos} ingresos={ingresos} nombre={nombre} />}
       {delMes.length === 0 ? (
         <div className="py-6">
           <h2 className="text-2xl font-semibold tracking-tight">Aún no hay gastos este mes</h2>
@@ -215,7 +225,7 @@ export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, 
           </label>
           <a href="#/nuevo" className="flex min-h-14 items-center justify-center gap-1.5 rounded-2xl bg-relieve px-5 font-semibold">
             <Plus aria-hidden size={20} />
-            Gasto
+            Anotar
           </a>
         </div>
       </div>
@@ -226,7 +236,7 @@ export function Inicio({ gastos, mes, setMes, onFoto, pendientes, nombre, foto, 
 export function Categoria({ gastos, mes, id }: { gastos: Gasto[]; mes: string; id: string }) {
   const categorias = useCategorias()
   const c = categoriaPorId(categorias, id)
-  const suyos = gastosDelMes(gastos, mes).filter((g) => categoriaPorId(categorias, g.categoria).id === c.id)
+  const suyos = delMesDe(gastos, mes).filter((g) => categoriaPorId(categorias, g.categoria).id === c.id)
   return (
     <Pantalla
       cabecera={

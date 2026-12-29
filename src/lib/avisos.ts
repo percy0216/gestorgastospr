@@ -74,7 +74,7 @@ function useAvisosWeb(uid: string, correo: string) {
   }
 }
 
-/** En la app, el recordatorio diario lo programa Android y no necesita internet. */
+/** En la app, Android programa el resumen del día y lo arma con los movimientos de la cuenta. */
 function useAvisosApp(uid: string): ReturnType<typeof useAvisosWeb> {
   const [config, setConfig] = useState(() => leerConfig(uid))
   const hora = config?.hora ?? HORA_INICIAL

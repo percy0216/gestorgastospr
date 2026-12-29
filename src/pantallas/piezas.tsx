@@ -1,10 +1,23 @@
 import {
-  ArrowLeft, Baby, Briefcase, Bus, Car, Coffee, Dumbbell, Gamepad2, Gift, GraduationCap, HeartPulse, House, type LucideIcon, Music, Package,
+  ArrowDownLeft, ArrowLeft, Baby, Briefcase, Bus, Car, Coffee, Dumbbell, Gamepad2, Gift, GraduationCap, HeartPulse, House, type LucideIcon, Music, Package,
   PawPrint, Plane, Shirt, ShoppingBag, ShoppingCart, Smartphone, Sparkles, Utensils, Wrench, Zap,
 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useCategorias } from '../lib/categorias'
-import { type Categoria, categoriaPorId } from '../lib/gastos'
+import { type Categoria, type Origen, categoriaPorId, fechaLocal } from '../lib/gastos'
+
+export const nombreMes = (mes: string) =>
+  new Date(`${mes}-01T00:00`).toLocaleDateString('es-PE', { month: 'long', year: 'numeric' })
+
+export function nombreDia(dia: string) {
+  const ayer = new Date()
+  ayer.setDate(ayer.getDate() - 1)
+  if (dia === fechaLocal().slice(0, 10)) return 'Hoy'
+  if (dia === fechaLocal(ayer).slice(0, 10)) return 'Ayer'
+  return new Date(`${dia}T00:00`).toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })
+}
+
+export const nombreOrigen = (origen: Origen) => (origen === 'manual' ? '' : ` · ${origen === 'Otro' ? 'Otro banco' : origen}`)
 
 export const ICONOS: Record<string, [string, LucideIcon]> = {
   comida: ['Cubiertos', Utensils], transporte: ['Bus', Bus], casa: ['Casa', House], servicios: ['Rayo', Zap], salud: ['Salud', HeartPulse], otros: ['Caja', Package],
@@ -29,6 +42,12 @@ export function Insignia({ color, icono }: Pick<Categoria, 'color' | 'icono'>) {
 export function IconoCategoria({ id }: { id: string }) {
   return <Insignia {...categoriaPorId(useCategorias(), id)} />
 }
+
+export const IconoIngreso = () => (
+  <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#12a071]/15 text-[#12a071]">
+    <ArrowDownLeft size={22} strokeWidth={2.2} />
+  </span>
+)
 
 /** Foto de la cuenta de Google, o la inicial si no hay foto o no hay conexión. */
 export function Avatar({ foto, nombre, className }: { foto: string; nombre: string; className: string }) {

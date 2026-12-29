@@ -14,6 +14,9 @@ export interface Gasto {
   creado: number
 }
 
+/** Dinero que entró. destinatario es quien lo envió, o de qué es. */
+export type Ingreso = Omit<Gasto, 'categoria'>
+
 /** Lo que se lee de un comprobante; monto y fecha pueden faltar. */
 export interface Comprobante {
   monto: number | null
@@ -23,9 +26,11 @@ export interface Comprobante {
   origen: Origen
 }
 
-/** Pago leído del correo, todavía sin categoría. monto es 0 si vino en otra moneda. */
+/** Movimiento detectado en el correo o en un aviso, sin confirmar. monto es 0 si vino en otra moneda. */
 export interface Pendiente extends Omit<Gasto, 'categoria' | 'creado'> {
   nota: string
+  /** Solo la app de Android detecta ingresos; sin tipo es un pago. */
+  tipo?: 'ingreso'
 }
 
 export interface Categoria {
@@ -91,12 +96,12 @@ export const idGasto = (origen: Origen, operacion: string) =>
 export const idComprobante = ({ origen, operacion, fecha, monto }: Comprobante) =>
   !operacion && fecha && monto ? `${origen.toLowerCase()}_${fecha}_${monto}` : idGasto(origen, operacion)
 
-export const gastosDelMes = (gastos: Gasto[], mes: string) =>
-  gastos
+export const delMes = <T extends Ingreso>(movimientos: T[], mes: string) =>
+  movimientos
     .filter((g) => mesDe(g.fecha) === mes)
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.creado - a.creado)
 
-export const sumar = (gastos: Gasto[]) => gastos.reduce((t, g) => t + g.monto, 0)
+export const sumar = (movimientos: Pick<Gasto, 'monto'>[]) => movimientos.reduce((t, g) => t + g.monto, 0)
 
 export function resumenPorCategoria(gastos: Gasto[], categorias: Categoria[]) {
   const total = sumar(gastos)
@@ -134,10 +139,10 @@ export function sugerirCategoria(gastos: Gasto[], destinatario: string): string 
   return (exacto ?? previos.find((g) => mismaPersona(g.destinatario, buscado)))?.categoria ?? null
 }
 
-/** Agrupa por día gastos ya ordenados por fecha. */
-export function agruparPorDia(gastos: Gasto[]) {
-  const dias = new Map<string, Gasto[]>()
-  for (const g of gastos) {
+/** Agrupa por día movimientos ya ordenados por fecha. */
+export function agruparPorDia<T extends Ingreso>(movimientos: T[]) {
+  const dias = new Map<string, T[]>()
+  for (const g of movimientos) {
     const dia = g.fecha.slice(0, 10)
     dias.set(dia, [...(dias.get(dia) ?? []), g])
   }
@@ -146,10 +151,10 @@ export function agruparPorDia(gastos: Gasto[]) {
 
 const minutos = (fecha: string) => new Date(fecha).getTime() / 60_000
 
-/** Aviso para un pago del correo que quizá no haya que registrar. */
-export function dudaDe(p: Pendiente, gastos: Gasto[], nombre: string): string | null {
+/** Aviso para un movimiento que quizá no haya que registrar. registrados son los de su mismo tipo. */
+export function dudaDe(p: Pendiente, registrados: Ingreso[], nombre: string): string | null {
   if (nombre && mismaPersona(p.destinatario.replace(/^plin-/i, ''), nombre)) return 'Parece un envío a ti mismo'
-  const repetido = gastos.some((g) => g.monto === p.monto && Math.abs(minutos(g.fecha) - minutos(p.fecha)) <= 5)
+  const repetido = registrados.some((g) => g.monto === p.monto && Math.abs(minutos(g.fecha) - minutos(p.fecha)) <= 5)
   return repetido ? 'Quizá ya lo registraste' : null
 }
 
@@ -159,11 +164,12 @@ export const esAviso = (id: string) => id.startsWith('aviso_')
 /**
  * Un mismo pago puede llegar por aviso y por correo. Se queda el del correo, que trae el número de operación.
  * Si el aviso ya se confirmó, el gasto toma la operación del correo y no se vuelve a preguntar.
+ * Los ingresos solo llegan por aviso: nunca se unen con un pago.
  */
-export function conciliar(pendientes: Pendiente[], gastos: Gasto[]) {
+export function conciliar(pendientes: Pendiente[], gastos: Gasto[], ingresos: Ingreso[] = []) {
   const mismoPago = (a: Pendiente | Gasto, b: Pendiente) =>
     a.origen === b.origen && a.monto === b.monto && Math.abs(minutos(a.fecha) - minutos(b.fecha)) <= 5
-  const nuevos = pendientes.filter((p) => !gastos.some((g) => g.id === p.id))
+  const nuevos = pendientes.filter((p) => !p.tipo && !gastos.some((g) => g.id === p.id))
   const avisos = nuevos.filter((p) => esAviso(p.id))
   const confirmados = gastos.filter((g) => esAviso(g.id) && !g.operacion)
   const completar: Gasto[] = []
@@ -184,7 +190,7 @@ export function conciliar(pendientes: Pendiente[], gastos: Gasto[]) {
     if (nombrado !== p) nombrados.push(nombrado)
     visibles.push(nombrado)
   }
-  visibles.push(...avisos)
+  visibles.push(...avisos, ...pendientes.filter((p) => p.tipo && !ingresos.some((i) => i.id === p.id)))
   const sobran = pendientes.filter((p) => !visibles.some((v) => v.id === p.id)).map((p) => p.id)
   return { visibles, sobran, completar, nombrados }
 }

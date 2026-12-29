@@ -61,7 +61,7 @@ export function PantallaAvisos({ estado, onCopiado }: { estado: EstadoBancos; on
             <span className="min-w-0">
               <span className="block font-medium">{r.persona || r.texto || r.origen}</span>
               <span className="block text-sm text-suave">
-                {r.origen}, {r.fecha.replace('T', ' ')}{r.tipo === 'PAGO' && !r.enviado && ' · Pendiente de enviar'}
+                {r.origen}, {r.fecha.replace('T', ' ')}{r.tipo !== 'DESCONOCIDO' && !r.enviado && ' · Pendiente de enviar'}
               </span>
             </span>
             <span className="text-right whitespace-nowrap">

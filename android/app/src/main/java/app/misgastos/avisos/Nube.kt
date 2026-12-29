@@ -13,12 +13,19 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.gms.tasks.OnFailureListener
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Deja los pagos en el mismo "Por confirmar" que usa la web. */
+/** Deja lo detectado en el mismo "Por confirmar" que usa la web. */
 object Nube {
     val correo: String? get() = FirebaseAuth.getInstance().currentUser?.email?.lowercase()
 
@@ -26,20 +33,48 @@ object Nube {
     fun enviar(c: Context, e: Entrada) {
         val app = c.applicationContext
         FirebaseFirestore.getInstance().collection("correos").document(correo ?: return).collection("pagos").document(e.id)
-            .set(mapOf("fecha" to e.fecha, "monto" to e.monto, "destinatario" to e.persona, "operacion" to "", "origen" to e.origen, "nota" to ""))
+            .set(
+                mapOf("fecha" to e.fecha, "monto" to e.monto, "destinatario" to e.persona, "operacion" to "", "origen" to e.origen, "nota" to "") +
+                    if (e.tipo == Tipo.RECIBIDO) mapOf("tipo" to "ingreso") else emptyMap(),
+            )
             .addOnSuccessListener {
                 Registro(app).marcarEnviado(e.id)
                 Escucha.alCambiar?.invoke()
             }
     }
 
-    fun enviarFaltantes(c: Context) = Registro(c).lista().filter { it.tipo == Tipo.PAGO && !it.enviado }.forEach { enviar(c, it) }
+    fun enviarFaltantes(c: Context) = Registro(c).lista().filter { it.tipo != Tipo.DESCONOCIDO && !it.enviado }.forEach { enviar(c, it) }
 
-    fun hayPorConfirmar(alSaber: (Boolean) -> Unit) {
-        val c = correo ?: return alSaber(false)
-        FirebaseFirestore.getInstance().collection("correos").document(c).collection("pagos").limit(1).get()
-            .addOnSuccessListener { alSaber(!it.isEmpty) }.addOnFailureListener { alSaber(false) }
+    /** Junta lo del día y entrega el resumen; null sin sesión o sin conexión, porque una copia vieja daría un monto falso. */
+    fun resumenDeHoy(alSaber: (Texto?) -> Unit) {
+        val usuario = FirebaseAuth.getInstance().currentUser
+        val c = correo
+        if (usuario == null || c == null) return alSaber(null)
+        val bd = FirebaseFirestore.getInstance()
+        val suyo = bd.collection("usuarios").document(usuario.uid)
+        val hoy = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val fallo = OnFailureListener { Log.w("Nube", "Sin resumen", it); alSaber(null) }
+
+        suyo.collection("ajustes").document("saldo").get(Source.SERVER).addOnSuccessListener { d ->
+            val saldo = if (d.exists()) Saldo(d.getLong("monto") ?: 0, d.getString("fecha").orEmpty(), d.getLong("creado") ?: 0) else null
+            val desde = minOf(hoy, saldo?.fecha ?: hoy)
+            fun leer(nombre: String) = suyo.collection(nombre).whereGreaterThanOrEqualTo("fecha", desde).get(Source.SERVER)
+            val gastos = leer("gastos")
+            val ingresos = leer("ingresos")
+            val buzon = bd.collection("correos").document(c).collection("pagos").get(Source.SERVER)
+            Tasks.whenAll(gastos, ingresos, buzon).addOnSuccessListener {
+                val movs = gastos.result.map { mov(it, ingreso = false, porConfirmar = false) } +
+                    ingresos.result.map { mov(it, ingreso = true, porConfirmar = false) } +
+                    buzon.result.map { mov(it, ingreso = it.getString("tipo") == "ingreso", porConfirmar = true) }
+                alSaber(resumir(hoy, movs, saldo))
+            }.addOnFailureListener(fallo)
+        }.addOnFailureListener(fallo)
     }
+
+    private fun mov(d: DocumentSnapshot, ingreso: Boolean, porConfirmar: Boolean) = Mov(
+        d.id, d.getString("fecha").orEmpty(), d.getLong("monto") ?: 0, d.getString("origen").orEmpty(), d.getString("operacion").orEmpty(),
+        d.getLong("creado") ?: 0, ingreso, porConfirmar,
+    )
 
     /** Entrega el token de Google para que las pantallas abran la misma sesión. */
     fun entrar(a: Activity, bien: (token: String) -> Unit, mal: (error: String) -> Unit) {

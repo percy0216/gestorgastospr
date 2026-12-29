@@ -7,6 +7,10 @@ import { Insignia, Pantalla, Volver, botonRedondo, campo } from './piezas'
 export type Valores = Pick<Gasto, 'monto' | 'fecha' | 'destinatario' | 'categoria'>
 
 interface Props {
+  /** Dinero que entra: no lleva categoría. */
+  ingreso?: boolean
+  /** Permite cambiar entre gasto e ingreso sin perder lo escrito. */
+  onTipo?: (ingreso: boolean) => void
   titulo: string
   boton: string
   detalle?: string
@@ -19,7 +23,7 @@ interface Props {
   textoEliminar?: string
 }
 
-export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, onGuardar, onEliminar, textoEliminar = 'Eliminar gasto' }: Props) {
+export function Formulario({ ingreso = false, onTipo, titulo, boton, detalle, foto, duplicado, inicial, onGuardar, onEliminar, textoEliminar = ingreso ? 'Eliminar ingreso' : 'Eliminar gasto' }: Props) {
   const categorias = useCategorias()
   const [monto, setMonto] = useState(inicial.monto === null ? '' : montoEditable(inicial.monto))
   const [fecha, setFecha] = useState(inicial.fecha ?? '')
@@ -35,8 +39,8 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
     e.preventDefault()
     setIntentado(true)
     if (centimos === null) document.getElementById('monto')?.focus()
-    if (centimos === null || !fecha || !categoria) return
-    onGuardar({ monto: centimos, fecha, destinatario: destinatario.trim(), categoria })
+    if (centimos === null || !fecha || (!ingreso && !categoria)) return
+    onGuardar({ monto: centimos, fecha, destinatario: destinatario.trim(), categoria: categoria ?? '' })
   }
 
   const barra = (
@@ -92,6 +96,21 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
         cabecera={
           <>
             {barra}
+            {onTipo && (
+              <div className="mt-5 grid grid-cols-2 gap-1 rounded-2xl bg-white/15 p-1">
+                {[false, true].map((esIngreso) => (
+                  <button
+                    key={String(esIngreso)}
+                    type="button"
+                    aria-pressed={ingreso === esIngreso}
+                    onClick={() => onTipo(esIngreso)}
+                    className={`min-h-12 rounded-xl font-semibold focus-visible:outline-white ${ingreso === esIngreso ? 'bg-white text-noche' : 'text-white'}`}
+                  >
+                    {esIngreso ? 'Ingreso' : 'Gasto'}
+                  </button>
+                ))}
+              </div>
+            )}
             <label htmlFor="monto" className="mt-6 block text-center text-white/80">Monto</label>
             <div className="flex items-baseline justify-center gap-2">
               <span aria-hidden className="text-3xl font-medium text-white/80">S/</span>
@@ -117,7 +136,7 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
         }
       >
         <div className="space-y-7">
-          <fieldset aria-describedby="error-categoria">
+          {!ingreso && <fieldset aria-describedby="error-categoria">
             <legend className="text-lg font-semibold">¿En qué fue?</legend>
             <div className="mt-3 grid grid-cols-3 gap-2.5">
               {categorias.map((c) => (
@@ -137,15 +156,15 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
             <p id="error-categoria" className="text-sm text-alerta">
               {intentado && !categoria && <span className="mt-2 block">Elige una categoría.</span>}
             </p>
-          </fieldset>
+          </fieldset>}
 
           <label className="block font-semibold">
-            A quién le pagaste
+            {ingreso ? 'Quién te pagó o de qué es' : 'A quién le pagaste'}
             <input
               value={destinatario}
               onChange={(e) => setDestinatario(e.target.value)}
               autoComplete="off"
-              placeholder="Opcional"
+              placeholder={ingreso ? 'Sueldo, venta, un amigo… (opcional)' : 'Opcional'}
               className={`${campo} border-transparent`}
             />
           </label>
@@ -162,7 +181,7 @@ export function Formulario({ titulo, boton, detalle, foto, duplicado, inicial, o
               className={`${campo} ${intentado && !fecha ? 'border-alerta' : 'border-transparent'}`}
             />
             <p id="error-fecha" className="text-sm text-alerta">
-              {intentado && !fecha && <span className="mt-2 block">Indica la fecha del pago.</span>}
+              {intentado && !fecha && <span className="mt-2 block">Indica la fecha y la hora.</span>}
             </p>
           </div>
         </div>

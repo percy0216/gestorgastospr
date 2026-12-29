@@ -19,18 +19,21 @@ object Avisador {
 
     fun crearCanales(c: Context) = gestor(c).createNotificationChannels(
         listOf(
-            NotificationChannel(PAGOS, "Pagos detectados", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(DIARIO, "Recordatorio diario", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(PAGOS, "Movimientos detectados", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(DIARIO, "Resumen del día", NotificationManager.IMPORTANCE_DEFAULT),
         ),
     )
 
-    /** Al tocarlo se abre ese pago, listo para ponerle categoría. */
+    /** Al tocarlo se abre ese movimiento, listo para guardarlo. */
     fun avisar(c: Context, e: Entrada) =
-        mostrar(c, PAGOS, e.id.hashCode(), "Pagaste ${soles(e.monto)}", "A ${e.persona}. Toca para ponerle categoría.", "#/pago/${e.id}")
+        if (e.tipo == Tipo.RECIBIDO) mostrar(c, PAGOS, e.id.hashCode(), "Recibiste ${soles(e.monto)}", "De ${e.persona}. Toca para guardarlo.", "#/pago/${e.id}")
+        else mostrar(c, PAGOS, e.id.hashCode(), "Pagaste ${soles(e.monto)}", "A ${e.persona}. Toca para ponerle categoría.", "#/pago/${e.id}")
 
-    fun recordar(c: Context, hayPorConfirmar: Boolean) =
-        if (hayPorConfirmar) mostrar(c, DIARIO, ID_DIARIO, "Te quedan gastos por confirmar", "Ponles categoría y anota lo de Yape y efectivo.", "#/")
-        else mostrar(c, DIARIO, ID_DIARIO, "¿Pagaste algo hoy?", "Anota lo de Yape, Interbank y efectivo. Es un minuto.", "#/")
+    /** resumen es null si no se pudo leer la cuenta. */
+    fun resumir(c: Context, resumen: Texto?) {
+        val t = resumen ?: Texto("¿Cómo te fue hoy?", "Sin conexión no pude armar tu resumen. Toca para verlo.")
+        mostrar(c, DIARIO, ID_DIARIO, t.titulo, t.detalle, "#/")
+    }
 
     private fun mostrar(c: Context, canal: String, id: Int, titulo: String, texto: String, hash: String) {
         val abrir = PendingIntent.getActivity(
@@ -39,7 +42,7 @@ object Avisador {
         gestor(c).notify(
             id,
             Notification.Builder(c, canal).setSmallIcon(R.drawable.campana).setColor(c.getColor(R.color.marca))
-                .setContentTitle(titulo).setContentText(texto).setContentIntent(abrir).setAutoCancel(true).build(),
+                .setContentTitle(titulo).setContentText(texto).setStyle(Notification.BigTextStyle().bigText(texto)).setContentIntent(abrir).setAutoCancel(true).build(),
         )
     }
 }

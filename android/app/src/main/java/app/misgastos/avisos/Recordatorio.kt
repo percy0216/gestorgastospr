@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import android.os.Handler
 import android.os.Looper
 
-/** Recordatorio diario. También se vuelve a programar al encender el teléfono o actualizar la app. */
+/** Resumen del día. También se vuelve a programar al encender el teléfono o actualizar la app. */
 class Recordatorio : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val hora = c.getSharedPreferences(AJUSTES, Context.MODE_PRIVATE).getInt(HORA, -1)
@@ -19,20 +19,24 @@ class Recordatorio : BroadcastReceiver() {
         if (i.action != ACCION) return
 
         val fin = goAsync()
-        val hecho = AtomicBoolean()
-        fun mostrar(hay: Boolean) {
-            if (!hecho.compareAndSet(false, true)) return
-            Avisador.recordar(c, hay)
-            fin.finish()
-        }
-        Nube.hayPorConfirmar(::mostrar)
-        Handler(Looper.getMainLooper()).postDelayed({ mostrar(false) }, 6000) // sin conexión no se espera más
+        mostrar(c) { fin.finish() }
     }
 
     companion object {
         const val ACCION = "app.misgastos.avisos.RECORDAR"
         private const val AJUSTES = "ajustes"
         private const val HORA = "hora"
+
+        fun mostrar(c: Context, alTerminar: () -> Unit) {
+            val hecho = AtomicBoolean()
+            fun terminar(resumen: Texto?) {
+                if (!hecho.compareAndSet(false, true)) return
+                Avisador.resumir(c, resumen)
+                alTerminar()
+            }
+            Nube.resumenDeHoy(::terminar)
+            Handler(Looper.getMainLooper()).postDelayed({ terminar(null) }, 8000) // sin conexión no se espera más
+        }
 
         /** hora null lo apaga. */
         fun programar(c: Context, hora: Int?) {

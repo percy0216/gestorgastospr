@@ -34,7 +34,7 @@ class Escucha : NotificationListenerService() {
             tipo = m.tipo, monto = m.monto, persona = m.persona, texto = if (m.tipo == Tipo.DESCONOCIDO) texto.take(300) else "", enviado = false,
         )
         if (!Registro(this).anotar(e)) return
-        if (e.tipo == Tipo.PAGO) {
+        if (e.tipo != Tipo.DESCONOCIDO) {
             Nube.enviar(this, e)
             Avisador.avisar(this, e)
         }

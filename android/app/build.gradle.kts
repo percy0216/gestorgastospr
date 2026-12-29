@@ -7,8 +7,8 @@ android {
         applicationId = "app.misgastos.avisos"
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
         buildConfigField("String", "FUENTE_EXTRA", "\"\"")
     }
     buildFeatures { buildConfig = true }

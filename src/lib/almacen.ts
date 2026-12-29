@@ -1,10 +1,10 @@
 import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { db } from './firebase'
-import { CATEGORIAS, type Categoria, type Gasto, type Pendiente } from './gastos'
+import { CATEGORIAS, type Categoria, type Gasto, type Ingreso, type Pendiente } from './gastos'
 import { type Reto, olvidarRetoDelTelefono, retoDelTelefono } from './reto'
+import type { Saldo } from './saldo'
 
-const coleccion = (uid: string) => collection(db, 'usuarios', uid, 'gastos')
 const buzon = (correo: string) => collection(db, 'correos', correo.toLowerCase(), 'pagos')
 
 const telefono = (correo: string, id: string) => doc(db, 'correos', correo.toLowerCase(), 'telefonos', id)
@@ -13,33 +13,57 @@ export const guardarTelefono = (correo: string, id: string, token: string, hora:
   setDoc(telefono(correo, id), { token, hora })
 export const quitarTelefono = (correo: string, id: string) => deleteDoc(telefono(correo, id))
 
-/** Gastos de la persona, al día en todos sus dispositivos. gastos es null hasta la primera carga. */
-export function useAlmacen(uid: string) {
-  const [gastos, setGastos] = useState<Gasto[] | null>(null)
+/** Movimientos de la persona, al día en todos sus dispositivos. lista es null hasta la primera carga. */
+function useMovimientos<T extends Ingreso>(uid: string, nombre: 'gastos' | 'ingresos') {
+  const [lista, setLista] = useState<T[] | null>(null)
   const [error, setError] = useState(false)
+
+  const coleccion = useMemo(() => collection(db, 'usuarios', uid, nombre), [uid, nombre])
 
   useEffect(
     () =>
       onSnapshot(
-        coleccion(uid),
-        (s) => setGastos(s.docs.map((d) => ({ ...(d.data() as Omit<Gasto, 'id'>), id: d.id }))),
+        coleccion,
+        (s) => setLista(s.docs.map((d) => ({ ...d.data(), id: d.id }) as T)),
         (e) => {
           console.error(e)
           setError(true)
         },
       ),
-    [uid],
+    [coleccion],
   )
 
   // Sin conexión estas promesas quedan pendientes, pero el cambio ya se ve y se envía al volver la red.
   const acciones = useMemo(
     () => ({
-      guardar: ({ id, ...datos }: Gasto) => setDoc(doc(coleccion(uid), id), datos),
-      eliminar: (id: string) => deleteDoc(doc(coleccion(uid), id)),
+      guardar: ({ id, ...datos }: T) => setDoc(doc(coleccion, id), datos),
+      eliminar: (id: string) => deleteDoc(doc(coleccion, id)),
     }),
-    [uid],
+    [coleccion],
   )
-  return { gastos, error, ...acciones }
+  return { lista, error, ...acciones }
+}
+
+export const useGastos = (uid: string) => useMovimientos<Gasto>(uid, 'gastos')
+export const useIngresos = (uid: string) => useMovimientos<Ingreso>(uid, 'ingresos')
+
+/** undefined hasta la primera carga; null si nunca se anotó. */
+export function useSaldo(uid: string) {
+  const [saldo, setSaldo] = useState<Saldo | null | undefined>(undefined)
+  const ajuste = useMemo(() => doc(db, 'usuarios', uid, 'ajustes', 'saldo'), [uid])
+  useEffect(
+    () =>
+      onSnapshot(
+        ajuste,
+        (d) => setSaldo((d.data() as Saldo | undefined) ?? null),
+        (e) => {
+          console.error(e)
+          setSaldo((previo) => previo ?? null)
+        },
+      ),
+    [ajuste],
+  )
+  return { saldo, guardarSaldo: (s: Saldo | null) => (s ? setDoc(ajuste, s) : deleteDoc(ajuste)) }
 }
 
 /** Categorías de la persona. null hasta la primera carga; las de partida si nunca las cambió. */
@@ -106,7 +130,7 @@ export function useReto(uid: string) {
   }
 }
 
-/** Pagos que llegaron por correo y esperan confirmación. Si falla, la app sigue funcionando sin ellos. */
+/** Movimientos detectados que esperan confirmación. Si falla, la app sigue funcionando sin ellos. */
 export function usePendientes(correo: string) {
   const [pendientes, setPendientes] = useState<Pendiente[]>([])
 

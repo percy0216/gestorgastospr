@@ -162,6 +162,7 @@ class MainActivity : Activity() {
                     if (hora == null) { Recordatorio.programar(this, null); listo(true) }
                     else conPermisoDeAvisar { si -> if (si) Recordatorio.programar(this, hora); listo(si) }
                 }
+                "resumen" -> Recordatorio.mostrar(this) { listo() }
                 "estado" -> listo(estadoBancos())
                 "abrir" -> { abrirAjuste(m.getString("cual")); listo() }
                 "guardar" -> { guardarEnDescargas(m.getString("nombre"), m.getString("texto")); listo() }
